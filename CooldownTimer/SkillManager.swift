@@ -1,0 +1,106 @@
+import Foundation
+import Combine
+import SwiftUI
+
+class SkillManager: ObservableObject {
+    @Published var skills: [Skill] = []
+    private var timers: [UUID: Timer] = [:]
+    
+    init() {
+        loadSkills()
+    }
+    
+    private let saveKey = "SavedSkills_v1"
+    
+    func saveSkills() {
+        if let encoded = try? JSONEncoder().encode(skills) {
+            UserDefaults.standard.set(encoded, forKey: saveKey)
+            print("Skills saved to UserDefaults")
+        }
+    }
+    
+    func loadSkills() {
+        if let data = UserDefaults.standard.data(forKey: saveKey),
+           let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
+            skills = decoded
+            print("Skills loaded from UserDefaults")
+        } else {
+            loadDefaultSkills()
+            saveSkills()
+        }
+    }
+    
+    func loadDefaultSkills() {
+        skills = [
+            Skill(name: "章魚", key: "Ctrl", cooldown: 10),
+            Skill(name: "海鷗", key: "A", cooldown: 5),
+            Skill(name: "鳥蛋", key: "F", cooldown: 30),
+            Skill(name: "楓祝", key: "Help", cooldown: 270),
+            Skill(name: "Buff機", key: "1", cooldown: 290),
+            Skill(name: "章魚燒", key: "PgUp", cooldown: 300),
+            Skill(name: "雪花", key: "PgUp", cooldown: 600),
+            Skill(name: "迴避藥丸", key: "PgDn", cooldown: 600),
+            Skill(name: "疼痛舒緩", key: "Del", cooldown: 1800),
+        ]
+    }
+    
+    func triggerSkill(withKey key: String) {
+        let indices = skills.indices.filter { skills[$0].key == key }
+        
+        if indices.isEmpty { return }
+        
+        for index in indices {
+            let id = skills[index].id
+            
+            if let existingTimer = timers[id] {
+                existingTimer.invalidate()
+            }
+            
+            skills[index].isActive = true
+            skills[index].remainingTime = skills[index].cooldown
+            
+            let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                self?.updateSkillTimer(id: id)
+            }
+            timers[id] = timer
+        }
+    }
+    
+    private func updateSkillTimer(id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        
+        skills[index].remainingTime -= 0.1
+        
+        if skills[index].remainingTime <= 0 {
+            skills[index].isActive = false
+            skills[index].remainingTime = 0
+            timers[id]?.invalidate()
+            timers.removeValue(forKey: id)
+        }
+    }
+    
+    func addSkill(name: String, key: String, cooldown: Double) {
+        let newSkill = Skill(name: name, key: key, cooldown: cooldown)
+        skills.append(newSkill)
+        saveSkills()
+    }
+    
+    func removeSkill(at index: Int) {
+        let skill = skills[index]
+        timers[skill.id]?.invalidate()
+        timers.removeValue(forKey: skill.id)
+        skills.remove(at: index)
+        saveSkills()
+    }
+    
+    func move(from source: IndexSet, to destination: Int) {
+        skills.move(fromOffsets: source, toOffset: destination)
+        saveSkills()
+    }
+    
+    func save() {
+        saveSkills()
+    }
+}

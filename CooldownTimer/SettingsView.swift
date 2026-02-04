@@ -1,0 +1,211 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject var skillManager: SkillManager
+    @Binding var uiScale: Double
+    
+    @StateObject private var inputMonitor = KeyMonitor()
+    @Environment(\.dismiss) var dismiss
+    
+    @State private var newSkillName = ""
+    @State private var newSkillKey = ""
+    @State private var newSkillCD = ""
+    @State private var isRecordingKey = false
+    
+    @State private var editingSkillId: UUID? = nil
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("按鍵設定")
+                .font(.title)
+            
+            List {
+                ForEach($skillManager.skills) { $skill in
+                    HStack {
+                        Button(action: {
+                            skill.isVisible.toggle()
+                            skillManager.save()
+                        }) {
+                            Image(systemName: skill.isVisible ? "eye" : "eye.slash")
+                                .foregroundColor(skill.isVisible ? .blue : .gray)
+                                .frame(width: 20)
+                        }
+                        .buttonStyle(.plain)
+                        .help(skill.isVisible ? "點擊隱藏" : "點擊顯示")
+                        
+                        TextField("名稱", text: $skill.name)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                            .frame(width: 80)
+                            .onChange(of: skill.name) { _, _ in skillManager.save() }
+                        
+                        Button(action: {
+                            editingSkillId = skill.id
+                            isRecordingKey = false
+                            inputMonitor.startMonitoring()
+                        }) {
+                            Text(editingSkillId == skill.id ? "..." : skill.key)
+                                .font(.system(.body, design: .monospaced))
+                                .frame(width: 60, height: 20)
+                                .background(editingSkillId == skill.id ? Color.red.opacity(0.8) : Color.blue.opacity(0.2))
+                                .cornerRadius(4)
+                                .foregroundColor(editingSkillId == skill.id ? .white : .primary)
+                        }
+                        .buttonStyle(.plain)
+                        .onChange(of: skill.key) { _, _ in skillManager.save() }
+                        
+                        Spacer()
+                        
+                        TextField("秒數", value: $skill.cooldown, format: .number)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                            .frame(width: 60)
+                            .multilineTextAlignment(.trailing)
+                            .onChange(of: skill.cooldown) { _, _ in skillManager.save() }
+                        
+                        Text("秒")
+                            .foregroundColor(.secondary)
+                        
+                        Button(action: {
+                            if let index = skillManager.skills.firstIndex(where: { $0.id == skill.id }) {
+                                skillManager.removeSkill(at: index)
+                            }
+                        }) {
+                            Image(systemName: "trash")
+                        }
+                        .foregroundColor(.red)
+                        .buttonStyle(.plain)
+                        .padding(.leading, 8)
+                    }
+                    .padding(.vertical, 2)
+                    .background(skill.isVisible ? Color.clear : Color.gray.opacity(0.1))
+                }
+                .onMove { source, destination in
+                    skillManager.move(from: source, to: destination)
+                }
+            }
+            
+            Divider()
+            
+            VStack(alignment: .leading) {
+                Text("介面大小縮放: \(String(format: "%.1fx", uiScale))")
+                    .font(.headline)
+                HStack {
+                    Text("小")
+                    Slider(value: $uiScale, in: 0.5...1.5, step: 0.1)
+                    Text("大")
+                }
+            }
+            .padding(.horizontal)
+            
+            Divider()
+            
+            VStack(alignment: .leading, spacing: 15) {
+                Text("新增按鍵").font(.headline)
+                
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading) {
+                        Text("名稱")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField("例如: 章魚", text: $newSkillName)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                            .frame(width: 100)
+                    }
+                    
+                    VStack(alignment: .leading) {
+                        Text("按鍵")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        
+                        Button(action: {
+                            isRecordingKey = true
+                            newSkillKey = "..."
+                            inputMonitor.startMonitoring()
+                        }) {
+                            HStack {
+                                if isRecordingKey {
+                                    Image(systemName: "record.circle.fill")
+                                        .foregroundColor(.red)
+                                        .animateForever()
+                                }
+                                Text(newSkillKey.isEmpty ? "點擊設定" : newSkillKey)
+                                    .fontWeight(.bold)
+                            }
+                            .frame(width: 90, height: 21)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(isRecordingKey ? .red : .blue)
+                    }
+                    
+                    VStack(alignment: .leading) {
+                        Text("CD (秒)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField("10", text: $newSkillCD)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                            .frame(width: 60)
+                    }
+                    
+                    Button(action: {
+                        addSkill()
+                    }) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.green)
+                    .disabled(newSkillName.isEmpty || newSkillKey.isEmpty || newSkillKey == "..." || isRecordingKey)
+                }
+            }
+            .padding()
+            .background(Color.gray.opacity(0.1))
+            .cornerRadius(10)
+            
+            Divider()
+            
+            versionSection
+        }
+        .padding()
+        .frame(minWidth: 500, minHeight: 500)
+        .onChange(of: inputMonitor.lastKeyEvent) { _, event in
+            guard !event.key.isEmpty else { return }
+            
+            if let id = editingSkillId {
+                if let index = skillManager.skills.firstIndex(where: { $0.id == id }) {
+                    skillManager.skills[index].key = event.key
+                }
+                editingSkillId = nil
+                inputMonitor.stopMonitoring()
+            }
+            else if isRecordingKey {
+                newSkillKey = event.key
+                isRecordingKey = false
+                inputMonitor.stopMonitoring()
+            }
+        }
+        .onDisappear {
+            inputMonitor.stopMonitoring()
+        }
+    }
+    
+    private var versionSection: some View {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        
+        return Text("Version: \(version)")
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.bottom, 5)
+    }
+    
+    private func addSkill() {
+        let cooldownString = newSkillCD.isEmpty ? "10" : newSkillCD
+        
+        if let cd = Double(cooldownString), !newSkillName.isEmpty, !newSkillKey.isEmpty {
+            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd)
+            newSkillName = ""
+            newSkillKey = ""
+            newSkillCD = ""
+            isRecordingKey = false
+        }
+    }
+}
