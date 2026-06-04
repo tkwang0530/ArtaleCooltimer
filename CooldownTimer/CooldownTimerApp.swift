@@ -31,10 +31,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         
         setupStatusBar()
-        
-        if let window = NSApplication.shared.windows.first {
-            self.window = window
-            setupWindow(window)
+
+        DispatchQueue.main.async {
+            self.attachMainWindowIfNeeded()
         }
     }
     
@@ -65,14 +64,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         window.hasShadow = false
     }
+
+    func attachMainWindowIfNeeded() {
+        guard window == nil else { return }
+
+        if let mainWindow = NSApp.windows.first(where: { $0.identifier?.rawValue != "settings" && $0.title != "設定" }) {
+            window = mainWindow
+            setupWindow(mainWindow)
+        }
+    }
     
     @objc func toggleWindow() {
+        attachMainWindowIfNeeded()
+
         guard let window = window else { return }
         if window.isVisible {
             window.orderOut(nil)
         } else {
             window.makeKeyAndOrderFront(nil)
             window.level = .floating
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
     

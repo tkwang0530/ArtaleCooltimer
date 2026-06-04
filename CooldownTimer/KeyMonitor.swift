@@ -5,6 +5,8 @@ import Combine
 class KeyMonitor: ObservableObject {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var modifierFlags: CGEventFlags = []
+
     struct KeyEvent: Equatable {
         let key: String
         let timestamp: Date
@@ -14,24 +16,16 @@ class KeyMonitor: ObservableObject {
     @Published var isMonitoring: Bool = false
     @Published var permissionError: Bool = false
     
-    init() {
-        print("KeyMonitor initialized")
-    }
+    init() {}
     
     func startMonitoring() {
-        print("Starting monitoring... [PID: \(ProcessInfo.processInfo.processIdentifier)]")
+        stopMonitoring()
 
-        let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as String: true]
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         let accessEnabled = AXIsProcessTrustedWithOptions(options)
         
-        print("Accessibility Enabled: \(accessEnabled)")
-        
         if !accessEnabled {
-            print("需要輔助功能權限")
-            DispatchQueue.main.async {
-                self.permissionError = true
-                self.isMonitoring = false
-            }
+            updateState(isMonitoring: false, permissionError: true)
             return
         }
         
@@ -40,32 +34,27 @@ class KeyMonitor: ObservableObject {
         guard let eventTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .defaultTap,
+            options: .listenOnly,
             eventsOfInterest: CGEventMask(eventMask),
             callback: { (proxy, type, event, refcon) -> Unmanaged<CGEvent>? in
                 let monitor = Unmanaged<KeyMonitor>.fromOpaque(refcon!).takeUnretainedValue()
                 
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    print("Event Tap disabled. Re-enabling...")
                     if let tap = monitor.eventTap {
                         CGEvent.tapEnable(tap: tap, enable: true)
-                        print("Event Tap Re-enabled.")
                     }
                     return nil
                 }
                 
                 if type == .keyDown || type == .flagsChanged {
-                    monitor.handleKeyEvent(event: event)
+                    monitor.handleKeyEvent(event: event, type: type)
                 }
                 
-                return Unmanaged.passRetained(event)
+                return Unmanaged.passUnretained(event)
             },
             userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
         ) else {
-            print("無法建立事件監聽 (Tap Creation Failed)")
-            DispatchQueue.main.async {
-                self.isMonitoring = false
-            }
+            updateState(isMonitoring: false, permissionError: true)
             return
         }
         
@@ -73,22 +62,44 @@ class KeyMonitor: ObservableObject {
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
         CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: eventTap, enable: true)
-        print("Event Tap Enabled Successfully")
         
+        updateState(isMonitoring: true, permissionError: false)
+    }
+
+    private func handleKeyEvent(event: CGEvent, type: CGEventType) {
+        let key: String?
+
+        if type == .flagsChanged {
+            key = newlyPressedModifier(from: event.flags)
+        } else {
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            key = keyCodeToString(keyCode: Int(keyCode))
+        }
+
+        guard let key else { return }
+
         DispatchQueue.main.async {
-            self.isMonitoring = true
-            self.permissionError = false
+            self.lastKeyEvent = KeyEvent(key: key, timestamp: Date())
         }
     }
-    
-    private func handleKeyEvent(event: CGEvent) {
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        
-        if let key = keyCodeToString(keyCode: Int(keyCode)) {
-            DispatchQueue.main.async {
-                self.lastKeyEvent = KeyEvent(key: key, timestamp: Date())
+
+    private func newlyPressedModifier(from flags: CGEventFlags) -> String? {
+        defer { modifierFlags = flags }
+
+        let modifiers: [(CGEventFlags, String)] = [
+            (.maskControl, "Ctrl"),
+            (.maskAlternate, "Alt"),
+            (.maskShift, "Shift"),
+            (.maskCommand, "Cmd")
+        ]
+
+        for (flag, name) in modifiers {
+            if flags.contains(flag), !modifierFlags.contains(flag) {
+                return name
             }
         }
+
+        return nil
     }
     
     private func keyCodeToString(keyCode: Int) -> String? {
@@ -112,21 +123,37 @@ class KeyMonitor: ObservableObject {
             122: "F1", 120: "F2", 99: "F3", 118: "F4",
             96: "F5", 97: "F6", 98: "F7", 100: "F8",
             101: "F9", 109: "F10", 103: "F11", 111: "F12",
-            114: "Ins", 115: "Home", 116: "PgUp", 117: "Del", 119: "End", 121: "PgDn"
+            114: "Help", 115: "Home", 116: "PgUp", 117: "Del", 119: "End", 121: "PgDn"
         ]
         return keyMap[keyCode]
     }
     
-    func stopMonitoring() {
+    func stopMonitoring(updateState shouldUpdateState: Bool = true) {
         if let eventTap = eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
-            if let runLoopSource = runLoopSource {
-                CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
-            }
+        }
+
+        if let runLoopSource = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+        }
+
+        eventTap = nil
+        runLoopSource = nil
+        modifierFlags = []
+
+        if shouldUpdateState {
+            updateState(isMonitoring: false, permissionError: permissionError)
+        }
+    }
+
+    private func updateState(isMonitoring: Bool, permissionError: Bool) {
+        DispatchQueue.main.async {
+            self.isMonitoring = isMonitoring
+            self.permissionError = permissionError
         }
     }
     
     deinit {
-        stopMonitoring()
+        stopMonitoring(updateState: false)
     }
 }

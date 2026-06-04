@@ -36,7 +36,7 @@ struct SettingsView: View {
                         TextField("名稱", text: $skill.name)
                             .textFieldStyle(RoundedBorderTextFieldStyle())
                             .frame(width: 80)
-                            .onChange(of: skill.name) { _, _ in skillManager.save() }
+                            .onChange(of: skill.name) { _ in skillManager.save() }
                         
                         Button(action: {
                             editingSkillId = skill.id
@@ -51,7 +51,7 @@ struct SettingsView: View {
                                 .foregroundColor(editingSkillId == skill.id ? .white : .primary)
                         }
                         .buttonStyle(.plain)
-                        .onChange(of: skill.key) { _, _ in skillManager.save() }
+                        .onChange(of: skill.key) { _ in skillManager.save() }
                         
                         Spacer()
                         
@@ -59,7 +59,7 @@ struct SettingsView: View {
                             .textFieldStyle(RoundedBorderTextFieldStyle())
                             .frame(width: 60)
                             .multilineTextAlignment(.trailing)
-                            .onChange(of: skill.cooldown) { _, _ in skillManager.save() }
+                            .onChange(of: skill.cooldown) { _ in skillManager.save() }
                         
                         Text("秒")
                             .foregroundColor(.secondary)
@@ -166,7 +166,7 @@ struct SettingsView: View {
         }
         .padding()
         .frame(minWidth: 500, minHeight: 500)
-        .onChange(of: inputMonitor.lastKeyEvent) { _, event in
+        .onChange(of: inputMonitor.lastKeyEvent) { event in
             guard !event.key.isEmpty else { return }
             
             if let id = editingSkillId {

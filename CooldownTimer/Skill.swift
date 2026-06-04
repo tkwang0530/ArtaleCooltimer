@@ -18,4 +18,26 @@ struct Skill: Identifiable, Codable {
         self.isActive = false
         self.isVisible = isVisible
     }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case key
+        case cooldown
+        case remainingTime
+        case isActive
+        case isVisible
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        key = try container.decode(String.self, forKey: .key)
+        cooldown = try container.decode(Double.self, forKey: .cooldown)
+        remainingTime = try container.decodeIfPresent(Double.self, forKey: .remainingTime) ?? 0
+        isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
+        isVisible = try container.decodeIfPresent(Bool.self, forKey: .isVisible) ?? true
+    }
 }

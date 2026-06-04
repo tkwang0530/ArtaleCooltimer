@@ -8,6 +8,7 @@ xcuserdata/
 ## derived
 DerivedData/
 build/
+dist/
 *.hmap
 *.ipa
 *.pkg

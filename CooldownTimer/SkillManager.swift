@@ -15,15 +15,18 @@ class SkillManager: ObservableObject {
     func saveSkills() {
         if let encoded = try? JSONEncoder().encode(skills) {
             UserDefaults.standard.set(encoded, forKey: saveKey)
-            print("Skills saved to UserDefaults")
         }
     }
     
     func loadSkills() {
         if let data = UserDefaults.standard.data(forKey: saveKey),
            let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
-            skills = decoded
-            print("Skills loaded from UserDefaults")
+            skills = decoded.map { skill in
+                var cleanSkill = skill
+                cleanSkill.isActive = false
+                cleanSkill.remainingTime = 0
+                return cleanSkill
+            }
         } else {
             loadDefaultSkills()
             saveSkills()
@@ -45,7 +48,8 @@ class SkillManager: ObservableObject {
     }
     
     func triggerSkill(withKey key: String) {
-        let indices = skills.indices.filter { skills[$0].key == key }
+        let requestedKey = canonicalKey(key)
+        let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
         
         if indices.isEmpty { return }
         
@@ -102,5 +106,14 @@ class SkillManager: ObservableObject {
     
     func save() {
         saveSkills()
+    }
+
+    private func canonicalKey(_ key: String) -> String {
+        switch key {
+        case "Ins":
+            return "Help"
+        default:
+            return key
+        }
     }
 }

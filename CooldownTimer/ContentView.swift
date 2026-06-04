@@ -26,22 +26,22 @@ struct ContentView: View {
             keyMonitor.startMonitoring()
             updateWindowSize()
         }
-        .onChange(of: keyMonitor.lastKeyEvent) { _, newKeyEvent in
+        .onChange(of: keyMonitor.lastKeyEvent) { newKeyEvent in
             skillManager.triggerSkill(withKey: newKeyEvent.key)
         }
-        .onChange(of: skillManager.skills.count) { _, _ in
+        .onChange(of: skillManager.skills.count) { _ in
             updateWindowSize()
         }
-        .onChange(of: uiScale) { _, _ in
+        .onChange(of: uiScale) { _ in
             updateWindowSize()
         }
-        .onChange(of: skillManager.skills.filter { $0.isVisible }.count) { _, _ in
+        .onChange(of: skillManager.skills.filter { $0.isVisible }.count) { _ in
             updateWindowSize()
         }
     }
     
     private func updateWindowSize() {
-        if let window = NSApp.windows.first {
+        if let window = mainTimerWindow() {
             let headerBaseWidth: CGFloat = 160 * uiScale
             
             let visibleSkillsCount = CGFloat(skillManager.skills.filter { $0.isVisible }.count)
@@ -58,9 +58,13 @@ struct ContentView: View {
             window.setFrame(NSRect(x: currentFrame.origin.x, y: newY, width: totalWidth, height: newHeight), display: true)
         }
     }
-    
-    
-    
+
+    private func mainTimerWindow() -> NSWindow? {
+        NSApp.windows.first { window in
+            window.identifier?.rawValue != "settings" && window.title != "設定"
+        }
+    }
+
     private var headerView: some View {
         HStack(spacing: 10 * uiScale) {
             Image("ClockImage")
@@ -96,8 +100,11 @@ struct ContentView: View {
             
             Button(action: {
                 openWindow(id: "settings")
-                if let settingsWindow = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" }) {
-                    settingsWindow.makeKeyAndOrderFront(nil)
+                DispatchQueue.main.async {
+                    if let settingsWindow = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" || $0.title == "設定" }) {
+                        settingsWindow.makeKeyAndOrderFront(nil)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
                 }
             }) {
                 Image(systemName: "gearshape.fill")
@@ -187,4 +194,3 @@ extension View {
         }
     }
 }
-

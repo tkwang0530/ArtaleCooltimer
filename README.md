@@ -1,12 +1,28 @@
-# Cooldown Timer
+# Artale Cooldown Timer for macOS
 
-一個專為 macOS 設計的簡單冷卻計時器，主要用於遊戲（如楓之谷）中的技能冷卻時間追縱。此應用程式會監聽全域按鍵事件，並在觸發特定按鍵時自動開始倒數計時。
+一個專為 macOS 設計的簡單冷卻計時器，主要用於遊戲（如楓之谷）中的技能冷卻時間追蹤。此應用程式會監聽全域按鍵事件，並在觸發特定按鍵時自動開始倒數計時。
+
+本專案基於 [MingLin1995/Cooldown-Timer](https://github.com/MingLin1995/Cooldown-Timer) 修改而來。感謝原作者 MingLin1995 開源這個實用的小工具，讓後續可以針對 macOS 相容性與打包流程再做整理。
 
 ![App Screenshot](CooldownTimer.jpeg)
 
 ### 下載
 
 [下載 CooldownTimer.zip](CooldownTimer.zip)
+
+此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
+
+### 這個版本做了什麼
+
+原始專案已經提供完整的冷卻計時器功能。這個版本主要針對「讓更多 Mac 可以直接使用」做調整：
+
+- 將 macOS Deployment Target 從過新的版本設定調整為 macOS 13.0+
+- 產出 Apple Silicon 與 Intel Mac 都能使用的 universal app
+- 改成不綁定特定 Apple Developer Team 的本機 ad-hoc 簽章
+- 新增 `scripts/package-macos.sh`，可一鍵打包 `.app`、`.zip` 與 `.dmg`
+- 修正全域按鍵監聽重複啟動、事件 retain、修飾鍵放開重複觸發等穩定性問題
+- 調整 SwiftUI `onChange` 寫法以相容 macOS 13
+- 補上 bundle 資訊、最低系統版本與權限描述
 
 ### 核心功能
 
@@ -28,21 +44,42 @@
 
 ## 開發與打包
 
-### 1. 版本號管理
+### 一鍵打包
+
+需要安裝完整 Xcode。執行：
+
+```sh
+./scripts/package-macos.sh
+```
+
+打包完成後會產生：
+
+- `dist/CooldownTimer.app`
+- `dist/CooldownTimer-macOS-universal.zip`
+- `dist/CooldownTimer-macOS-universal.dmg`
+- `CooldownTimer.zip`（保留給上方下載連結使用）
+
+預設使用 ad-hoc 簽章，適合本機或可信來源分享。若要讓網路下載後完全不被 Gatekeeper 擋下，需要使用 Apple Developer ID 簽章並 notarize。
+
+### 版本號管理
 
 Xcode 介面左側點選最上方的專案圖示，然後在 `General` > `Identity` 區塊修改 Version 和 Build
 
-### 2. 應用程式簽章 (Signing)
+### 應用程式簽章 (Signing)
 
-為了避免每次重新編譯都要重置權限，請至 Xcode 介面左側點選最上方的專案圖示，然後再 `Signing & Capabilities` → `Team` 選擇您的個人 Apple ID (Personal Team)，確保 `Signing Certificate` 顯示為 Development
+專案預設不綁定固定 Apple Team，打包腳本會使用 ad-hoc 簽章。如果要使用自己的 Developer ID，可在執行腳本時覆寫：
 
-### 3. 建立獨立應用程式
+```sh
+CODE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" DEVELOPMENT_TEAM="TEAMID" ./scripts/package-macos.sh
+```
 
-1. 清理快取 command + shift + k
+### 手動建立獨立應用程式
+
+1. 清理快取 `command + shift + k`
 2. 在 Xcode 選擇 `Product` → `Build`
 3. 等待打包完成
-4. 在 Xcode 選擇 `Product` → `Show Build Folder in Finder` → `Products` → `Debug` → `CooldownTimer.app`
-5. 將 `CooldownTimer.app` 檔案複製到「桌面」資料夾
+4. 在 Xcode 選擇 `Product` → `Show Build Folder in Finder` → `Products` → `Release` → `CooldownTimer.app`
+5. 將 `CooldownTimer.app` 複製到需要的位置
 
 ### 問題排除
 
@@ -58,9 +95,11 @@ Xcode 介面左側點選最上方的專案圖示，然後在 `General` > `Identi
 
 ## Requirements
 
-- macOS 13.0+ (Ventura or later recommended)
-- Xcode 14+ (for building)
+- macOS 13.0+ (Ventura or later)
+- Xcode 16+ (for building)
 
 ## License
 
 [MIT](LICENSE)
+
+原始專案同樣採用 MIT License；本版本保留原授權並標示來源。
