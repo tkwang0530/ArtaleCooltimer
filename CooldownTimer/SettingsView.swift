@@ -65,6 +65,18 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                         
                         Button(action: {
+                            skill.repeatsWhenFinished.toggle()
+                            skillManager.save()
+                        }) {
+                            Image(systemName: skill.repeatsWhenFinished ? "repeat.circle.fill" : "repeat.circle")
+                                .foregroundColor(skill.repeatsWhenFinished ? .green : .gray)
+                                .frame(width: 20)
+                        }
+                        .buttonStyle(.plain)
+                        .help(skill.repeatsWhenFinished ? "歸零後會重新倒數" : "歸零後停止")
+                        .padding(.leading, 8)
+                        
+                        Button(action: {
                             if let index = skillManager.skills.firstIndex(where: { $0.id == skill.id }) {
                                 skillManager.removeSkill(at: index)
                             }

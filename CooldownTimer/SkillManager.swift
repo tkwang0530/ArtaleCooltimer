@@ -78,6 +78,11 @@ class SkillManager: ObservableObject {
         skills[index].remainingTime -= 0.1
         
         if skills[index].remainingTime <= 0 {
+            if skills[index].repeatsWhenFinished && skills[index].cooldown > 0 {
+                skills[index].remainingTime = skills[index].cooldown
+                return
+            }
+            
             skills[index].isActive = false
             skills[index].remainingTime = 0
             timers[id]?.invalidate()

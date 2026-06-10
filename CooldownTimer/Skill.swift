@@ -8,8 +8,9 @@ struct Skill: Identifiable, Codable {
     var remainingTime: Double
     var isActive: Bool
     var isVisible: Bool = true
+    var repeatsWhenFinished: Bool = false
     
-    init(name: String, key: String, cooldown: Double, isVisible: Bool = true) {
+    init(name: String, key: String, cooldown: Double, isVisible: Bool = true, repeatsWhenFinished: Bool = false) {
         self.id = UUID()
         self.name = name
         self.key = key
@@ -17,6 +18,7 @@ struct Skill: Identifiable, Codable {
         self.remainingTime = 0
         self.isActive = false
         self.isVisible = isVisible
+        self.repeatsWhenFinished = repeatsWhenFinished
     }
 
     enum CodingKeys: String, CodingKey {
@@ -27,6 +29,7 @@ struct Skill: Identifiable, Codable {
         case remainingTime
         case isActive
         case isVisible
+        case repeatsWhenFinished
     }
 
     init(from decoder: Decoder) throws {
@@ -39,5 +42,6 @@ struct Skill: Identifiable, Codable {
         remainingTime = try container.decodeIfPresent(Double.self, forKey: .remainingTime) ?? 0
         isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
         isVisible = try container.decodeIfPresent(Bool.self, forKey: .isVisible) ?? true
+        repeatsWhenFinished = try container.decodeIfPresent(Bool.self, forKey: .repeatsWhenFinished) ?? false
     }
 }
