@@ -4,6 +4,7 @@ import SwiftUI
 
 class SkillManager: ObservableObject {
     @Published var skills: [Skill] = []
+    @Published var isInputLocked = false
     private var timers: [UUID: Timer] = [:]
     
     init() {
@@ -48,6 +49,8 @@ class SkillManager: ObservableObject {
     }
     
     func triggerSkill(withKey key: String) {
+        guard !isInputLocked else { return }
+        
         let requestedKey = canonicalKey(key)
         let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
         
@@ -102,6 +105,18 @@ class SkillManager: ObservableObject {
         timers.removeValue(forKey: skill.id)
         skills.remove(at: index)
         saveSkills()
+    }
+    
+    func resetAllCooldowns() {
+        for timer in timers.values {
+            timer.invalidate()
+        }
+        timers.removeAll()
+        
+        for index in skills.indices {
+            skills[index].isActive = false
+            skills[index].remainingTime = 0
+        }
     }
     
     func move(from source: IndexSet, to destination: Int) {

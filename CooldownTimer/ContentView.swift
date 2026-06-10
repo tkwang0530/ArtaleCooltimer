@@ -42,7 +42,7 @@ struct ContentView: View {
     
     private func updateWindowSize() {
         if let window = mainTimerWindow() {
-            let headerBaseWidth: CGFloat = 160 * uiScale
+            let headerBaseWidth: CGFloat = 205 * uiScale
             
             let visibleSkillsCount = CGFloat(skillManager.skills.filter { $0.isVisible }.count)
             let skillsWidth = visibleSkillsCount * (70 + 8) * uiScale + (20 * uiScale)
@@ -79,6 +79,26 @@ struct ContentView: View {
                 .foregroundColor(.white)
             
             Spacer()
+            
+            Button(action: {
+                skillManager.resetAllCooldowns()
+            }) {
+                Image(systemName: "arrow.counterclockwise.circle.fill")
+                    .foregroundColor(.white.opacity(0.8))
+                    .font(.system(size: 14 * uiScale))
+            }
+            .help("重置全部倒數")
+            .buttonStyle(.plain)
+            
+            Button(action: {
+                skillManager.isInputLocked.toggle()
+            }) {
+                Image(systemName: skillManager.isInputLocked ? "lock.fill" : "lock.open.fill")
+                    .foregroundColor(skillManager.isInputLocked ? .yellow : .white.opacity(0.8))
+                    .font(.system(size: 14 * uiScale))
+            }
+            .help(skillManager.isInputLocked ? "已鎖定：點擊解鎖快捷鍵" : "未鎖定：點擊鎖定快捷鍵")
+            .buttonStyle(.plain)
             
             if keyMonitor.permissionError {
                 Button(action: { keyMonitor.startMonitoring() }) {
