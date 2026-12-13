@@ -1,11 +1,20 @@
 import Foundation
 import Combine
 import SwiftUI
+import AVFoundation
 
 class SkillManager: ObservableObject {
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
     private var timers: [UUID: Timer] = [:]
+    private lazy var speech = AVSpeechSynthesizer()
+    private lazy var alertVoice: AVSpeechSynthesisVoice? = {
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        return voices.first { $0.language == "zh-TW" && $0.name == "Meijia" }
+            ?? voices.first { $0.language == "zh-TW" && $0.gender == .female }
+            ?? voices.first { $0.language == "zh-CN" && $0.gender == .female }
+            ?? AVSpeechSynthesisVoice(language: "zh-TW")
+    }()
     
     init() {
         loadSkills()
@@ -65,6 +74,7 @@ class SkillManager: ObservableObject {
             
             skills[index].isActive = true
             skills[index].remainingTime = skills[index].cooldown
+            announceCycleStart(for: skills[index])
             
             let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 self?.updateSkillTimer(id: id)
@@ -78,11 +88,19 @@ class SkillManager: ObservableObject {
             return
         }
         
-        skills[index].remainingTime -= 0.1
+        let previous = skills[index].remainingTime
+        let next = previous - 0.1
+        skills[index].remainingTime = next <= 0.000001 ? 0 : next
+        let skill = skills[index]
+
+        for message in Self.voiceMessages(for: skill, previous: previous) {
+            speak(message)
+        }
         
-        if skills[index].remainingTime <= 0 {
-            if skills[index].repeatsWhenFinished && skills[index].cooldown > 0 {
-                skills[index].remainingTime = skills[index].cooldown
+        if skill.remainingTime == 0 {
+            if skill.repeatsWhenFinished && skill.cooldown > 0 {
+                skills[index].remainingTime = skill.cooldown
+                announceCycleStart(for: skills[index])
                 return
             }
             
@@ -91,6 +109,34 @@ class SkillManager: ObservableObject {
             timers[id]?.invalidate()
             timers.removeValue(forKey: id)
         }
+    }
+
+    static func voiceMessages(for skill: Skill, previous: Double) -> [String] {
+        guard skill.voiceAlertsEnabled else { return [] }
+        // Ignore floating-point residue so a threshold is crossed only once.
+        let epsilon = 0.000001
+        var messages = [10, 2].compactMap { seconds -> String? in
+            let threshold = Double(seconds) + epsilon
+            guard previous > threshold, skill.remainingTime <= threshold else { return nil }
+            return "\(skill.name)\(seconds)秒"
+        }
+        if skill.remainingTime == 0 {
+            messages.append("\(skill.name)出現")
+        }
+        return messages
+    }
+
+    private func announceCycleStart(for skill: Skill) {
+        guard skill.voiceAlertsEnabled, skill.cooldown == 10 || skill.cooldown == 2 else { return }
+        speak("\(skill.name)\(Int(skill.cooldown))秒")
+    }
+
+    private func speak(_ message: String) {
+        guard let alertVoice else { return }
+        let utterance = AVSpeechUtterance(string: message)
+        utterance.voice = alertVoice
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        speech.speak(utterance)
     }
     
     func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil) {
@@ -115,6 +161,7 @@ class SkillManager: ObservableObject {
     }
     
     func resetAllCooldowns() {
+        speech.stopSpeaking(at: .immediate)
         for timer in timers.values {
             timer.invalidate()
         }

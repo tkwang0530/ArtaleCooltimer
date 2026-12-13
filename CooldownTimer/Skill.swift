@@ -10,6 +10,7 @@ struct Skill: Identifiable, Codable {
     var isVisible: Bool = true
     var repeatsWhenFinished: Bool = false
     var iconData: Data?
+    var voiceAlertsEnabled = false
     
     init(name: String, key: String, cooldown: Double, isVisible: Bool = true, repeatsWhenFinished: Bool = false) {
         self.id = UUID()
@@ -32,6 +33,7 @@ struct Skill: Identifiable, Codable {
         case isVisible
         case repeatsWhenFinished
         case iconData
+        case voiceAlertsEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -46,5 +48,6 @@ struct Skill: Identifiable, Codable {
         isVisible = try container.decodeIfPresent(Bool.self, forKey: .isVisible) ?? true
         repeatsWhenFinished = try container.decodeIfPresent(Bool.self, forKey: .repeatsWhenFinished) ?? false
         iconData = try container.decodeIfPresent(Data.self, forKey: .iconData)
+        voiceAlertsEnabled = try container.decodeIfPresent(Bool.self, forKey: .voiceAlertsEnabled) ?? false
     }
 }
