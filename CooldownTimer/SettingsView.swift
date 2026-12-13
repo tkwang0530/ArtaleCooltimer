@@ -70,6 +70,18 @@ struct SettingsView: View {
                         
                         Text("秒")
                             .foregroundColor(.secondary)
+
+                        Button(action: {
+                            skill.voiceAlertsEnabled.toggle()
+                            skillManager.save()
+                        }) {
+                            Image(systemName: skill.voiceAlertsEnabled ? "speaker.wave.2.fill" : "speaker.slash")
+                                .foregroundColor(skill.voiceAlertsEnabled ? .blue : .secondary)
+                                .frame(width: 20)
+                        }
+                        .buttonStyle(.plain)
+                        .help(skill.voiceAlertsEnabled ? "關閉語音提示" : "開啟語音提示")
+                        .accessibilityLabel(skill.voiceAlertsEnabled ? "關閉語音提示" : "開啟語音提示")
                         
                         Button(action: {
                             skill.repeatsWhenFinished.toggle()
