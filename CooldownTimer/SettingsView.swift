@@ -231,7 +231,10 @@ struct SettingsView: View {
     }
     
     private func iconMenu(data: Data?, skillID: UUID?) -> some View {
-        Menu {
+        let slotSize: CGFloat = 24
+        let iconSize: CGFloat = 15
+
+        return Menu {
             Button(data == nil ? "選擇圖示…" : "替換圖示…") {
                 iconTarget = skillID
                 isChoosingIcon = true
@@ -246,20 +249,29 @@ struct SettingsView: View {
                 }
             }
         } label: {
-            Group {
-                if let data {
-                    SkillIcon(data: data, size: 24).equatable()
-                } else {
-                    Image(systemName: "photo")
-                        .foregroundColor(.secondary)
-                        .frame(width: 24, height: 24)
-                }
-            }
-            .contentShape(Rectangle())
+            Color.clear
+                .frame(width: slotSize, height: slotSize)
+                .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .frame(width: slotSize, height: slotSize)
+        // Keep the preview outside the native menu label so it cannot size the control.
+        .overlay {
+            Group {
+                if let data {
+                    SkillIcon(data: data, size: iconSize, cornerRadius: 2).equatable()
+                } else {
+                    Image(systemName: "photo")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundColor(.secondary)
+                        .frame(width: iconSize, height: iconSize)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .help(data == nil ? "選擇圖示" : "替換或移除圖示")
         .accessibilityLabel("計時器圖示")
     }

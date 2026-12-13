@@ -35,6 +35,7 @@ enum SkillIconImport {
 struct SkillIcon: View, Equatable {
     let data: Data
     let size: CGFloat
+    var cornerRadius: CGFloat = 4
 
     var body: some View {
         Group {
@@ -45,7 +46,7 @@ struct SkillIcon: View, Equatable {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .accessibilityHidden(true)
     }
 }

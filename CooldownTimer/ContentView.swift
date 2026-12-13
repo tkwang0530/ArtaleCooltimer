@@ -7,6 +7,15 @@ struct ContentView: View {
     @AppStorage("uiScale") private var uiScale: Double = 1.0
     
     @Environment(\.openWindow) var openWindow
+
+    private let headerHeight: CGFloat = 32
+    private let listBottomPadding: CGFloat = 10
+    private let tileSpacing: CGFloat = 8
+    private let horizontalPadding: CGFloat = 10
+
+    private var windowHeight: CGFloat {
+        (headerHeight + SkillRow.height + listBottomPadding) * uiScale
+    }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -14,13 +23,13 @@ struct ContentView: View {
             skillListView
             Spacer(minLength: 0)
         }
-        .frame(height: 130 * uiScale, alignment: .top)
+        .frame(height: windowHeight, alignment: .top)
         .ignoresSafeArea()
         .background(Color.black.opacity(0.85))
-        .cornerRadius(12)
+        .cornerRadius(12 * uiScale)
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12 * uiScale)
+                .strokeBorder(Color.white.opacity(0.1), lineWidth: uiScale)
         )
         .onAppear {
             keyMonitor.startMonitoring()
@@ -42,13 +51,15 @@ struct ContentView: View {
     
     private func updateWindowSize() {
         if let window = mainTimerWindow() {
-            let headerBaseWidth: CGFloat = 205 * uiScale
+            let headerBaseWidth: CGFloat = 285 * uiScale
             
             let visibleSkillsCount = CGFloat(skillManager.skills.filter { $0.isVisible }.count)
-            let skillsWidth = visibleSkillsCount * (70 + 8) * uiScale + (20 * uiScale)
+            let skillsWidth = (visibleSkillsCount * SkillRow.width
+                + max(0, visibleSkillsCount - 1) * tileSpacing
+                + 2 * horizontalPadding) * uiScale
             
             let totalWidth = max(headerBaseWidth, skillsWidth)
-            let newHeight = 130 * uiScale
+            let newHeight = windowHeight
             
             let currentFrame = window.frame
             
@@ -75,8 +86,9 @@ struct ContentView: View {
                 .frame(width: 20 * uiScale, height: 20 * uiScale)
             
             Text("Cooldown Timer")
-                .font(.headline)
+                .font(.system(size: 14 * uiScale, weight: .semibold))
                 .foregroundColor(.white)
+                .lineLimit(1)
             
             Spacer()
             
@@ -104,6 +116,7 @@ struct ContentView: View {
                 Button(action: { keyMonitor.startMonitoring() }) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.red)
+                        .font(.system(size: 14 * uiScale))
                 }
                 .help("權限錯誤：點擊重試")
                 .buttonStyle(.plain)
@@ -140,74 +153,90 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 10 * uiScale)
-        .padding(.vertical, 8 * uiScale)
+        .padding(.horizontal, horizontalPadding * uiScale)
+        .frame(height: headerHeight * uiScale)
         .background(Color.black.opacity(0.01))
     }
     
     private var skillListView: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8 * uiScale) {
+            HStack(spacing: tileSpacing * uiScale) {
                 ForEach(skillManager.skills.filter { $0.isVisible }) { skill in
                     SkillRow(skill: skill, scale: uiScale)
                 }
             }
-            .padding(.horizontal, 10 * uiScale)
-            .padding(.bottom, 10 * uiScale)
+            .padding(.horizontal, horizontalPadding * uiScale)
+            .padding(.bottom, listBottomPadding * uiScale)
         }
     }
 }
 
 
 struct SkillRow: View {
+    static let width: CGFloat = 76
+    static let height: CGFloat = 104
+
     let skill: Skill
     let scale: Double
     
     var body: some View {
         VStack(spacing: 4 * scale) {
-            HStack(spacing: 3 * scale) {
-                if let iconData = skill.iconData {
-                    SkillIcon(data: iconData, size: 24 * scale).equatable()
-                }
+            Text(skill.key)
+                .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 4 * scale)
+                .frame(minWidth: 25 * scale, maxWidth: 64 * scale, minHeight: 24 * scale, maxHeight: 24 * scale)
+                .fixedSize(horizontal: true, vertical: false)
+                .background(Color(red: 0.18, green: 0.38, blue: 0.58))
+                .cornerRadius(4 * scale)
 
-                Text(skill.key)
-                    .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .padding(.horizontal, 4 * scale)
-                    .frame(minWidth: 25 * scale, minHeight: 24 * scale)
-                    .background(Color.blue.opacity(0.5))
-                    .cornerRadius(4 * scale)
+            Group {
+                if let iconData = skill.iconData {
+                    SkillIcon(data: iconData, size: 36 * scale, cornerRadius: 4 * scale).equatable()
+                } else {
+                    Text(skill.name)
+                        .font(.system(size: 14 * scale, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.65)
+                        .multilineTextAlignment(.center)
+                }
             }
-            .frame(height: 24 * scale)
+            .frame(width: 64 * scale, height: 36 * scale)
             
             ZStack {
                 if skill.isActive {
                     Text(String(format: "%.0f", skill.remainingTime))
                         .font(.system(size: 20 * scale, weight: .bold, design: .monospaced))
-                        .foregroundColor(.orange)
+                        .foregroundColor(Color(red: 1, green: 0.62, blue: 0.28))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                 } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20 * scale))
-                        .foregroundColor(.green)
+                    Text("就緒")
+                        .font(.system(size: 12 * scale))
+                        .foregroundColor(Color(red: 0.82, green: 0.91, blue: 0.84))
                 }
             }
-            .frame(height: 25 * scale)
-            
-            Text(skill.name)
-                .font(.system(size: 10 * scale))
-                .foregroundColor(.white.opacity(0.8))
-                .lineLimit(1)
-                .frame(width: 50 * scale)
+            .frame(width: 64 * scale, height: 24 * scale)
         }
-        .padding(8 * scale)
-        .frame(width: 70 * scale, height: 80 * scale)
-        .background(skill.isActive ? Color.red.opacity(0.2) : Color.white.opacity(0.1))
-        .cornerRadius(8 * scale)
+        .frame(width: Self.width * scale, height: Self.height * scale)
+        .background(
+            skill.isActive ? Color(red: 0.31, green: 0.17, blue: 0.17) : Color(white: 0.224),
+            in: RoundedRectangle(cornerRadius: 8 * scale)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 8 * scale)
-                .stroke(skill.isActive ? Color.red.opacity(0.5) : Color.clear, lineWidth: 1)
+                .strokeBorder(
+                    skill.isActive ? Color(red: 0.68, green: 0.30, blue: 0.30) : Color(red: 0.38, green: 0.68, blue: 0.49),
+                    lineWidth: 1.25 * scale
+                )
         )
+        .help(skill.name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(skill.name)，\(skill.key)")
+        .accessibilityValue(skill.isActive ? "剩餘 \(skill.remainingTime, specifier: "%.0f") 秒" : "就緒")
     }
 }
 
