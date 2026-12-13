@@ -223,7 +223,9 @@ struct SkillRow: View {
         }
         .frame(width: Self.width * scale, height: Self.height * scale)
         .background(
-            skill.isActive ? Color(red: 0.31, green: 0.17, blue: 0.17) : Color(white: 0.224),
+            skill.isActive
+                ? Color(red: 0.31, green: 0.17, blue: 0.17)
+                : Color(red: 62.0 / 255, green: 71.0 / 255, blue: 65.0 / 255),
             in: RoundedRectangle(cornerRadius: 8 * scale)
         )
         .overlay(
