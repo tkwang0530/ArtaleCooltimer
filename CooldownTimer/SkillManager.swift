@@ -93,9 +93,16 @@ class SkillManager: ObservableObject {
         }
     }
     
-    func addSkill(name: String, key: String, cooldown: Double) {
-        let newSkill = Skill(name: name, key: key, cooldown: cooldown)
+    func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil) {
+        var newSkill = Skill(name: name, key: key, cooldown: cooldown)
+        newSkill.iconData = iconData
         skills.append(newSkill)
+        saveSkills()
+    }
+
+    func setIcon(_ data: Data?, for id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id }) else { return }
+        skills[index].iconData = data
         saveSkills()
     }
     

@@ -165,12 +165,21 @@ struct SkillRow: View {
     
     var body: some View {
         VStack(spacing: 4 * scale) {
-            Text(skill.key)
-                .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
-                .padding(4 * scale)
-                .frame(minWidth: 25 * scale)
-                .background(Color.blue.opacity(0.5))
-                .cornerRadius(4 * scale)
+            HStack(spacing: 3 * scale) {
+                if let iconData = skill.iconData {
+                    SkillIcon(data: iconData, size: 24 * scale).equatable()
+                }
+
+                Text(skill.key)
+                    .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, 4 * scale)
+                    .frame(minWidth: 25 * scale, minHeight: 24 * scale)
+                    .background(Color.blue.opacity(0.5))
+                    .cornerRadius(4 * scale)
+            }
+            .frame(height: 24 * scale)
             
             ZStack {
                 if skill.isActive {

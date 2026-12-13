@@ -102,12 +102,16 @@ class KeyMonitor: ObservableObject {
         return nil
     }
     
-    private func keyCodeToString(keyCode: Int) -> String? {
+    func keyCodeToString(keyCode: Int) -> String? {
         let keyMap: [Int: String] = [
-            0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G",
-            12: "Q", 13: "W", 14: "E", 15: "R",
-            6: "Z", 7: "X", 8: "C", 9: "V", 11: "B",
-            34: "I", 31: "O", 35: "P",
+            kVK_ANSI_Q: "Q", kVK_ANSI_W: "W", kVK_ANSI_E: "E", kVK_ANSI_R: "R",
+            kVK_ANSI_T: "T", kVK_ANSI_Y: "Y", kVK_ANSI_U: "U", kVK_ANSI_I: "I",
+            kVK_ANSI_O: "O", kVK_ANSI_P: "P",
+            kVK_ANSI_A: "A", kVK_ANSI_S: "S", kVK_ANSI_D: "D", kVK_ANSI_F: "F",
+            kVK_ANSI_G: "G", kVK_ANSI_H: "H", kVK_ANSI_J: "J", kVK_ANSI_K: "K",
+            kVK_ANSI_L: "L",
+            kVK_ANSI_Z: "Z", kVK_ANSI_X: "X", kVK_ANSI_C: "C", kVK_ANSI_V: "V",
+            kVK_ANSI_B: "B", kVK_ANSI_N: "N", kVK_ANSI_M: "M",
             49: "Space",
             18: "1", 19: "2", 20: "3", 21: "4", 23: "5",
             22: "6", 26: "7", 28: "8", 25: "9", 29: "0",

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var skillManager: SkillManager
@@ -13,6 +14,10 @@ struct SettingsView: View {
     @State private var isRecordingKey = false
     
     @State private var editingSkillId: UUID? = nil
+    @State private var newSkillIcon: Data?
+    @State private var iconTarget: UUID?
+    @State private var isChoosingIcon = false
+    @State private var showsIconError = false
     
     var body: some View {
         VStack(spacing: 20) {
@@ -32,6 +37,8 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .help(skill.isVisible ? "點擊隱藏" : "點擊顯示")
+
+                        iconMenu(data: skill.iconData, skillID: skill.id)
                         
                         TextField("名稱", text: $skill.name)
                             .textFieldStyle(RoundedBorderTextFieldStyle())
@@ -115,6 +122,13 @@ struct SettingsView: View {
                 
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading) {
+                        Text("圖示")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        iconMenu(data: newSkillIcon, skillID: nil)
+                    }
+
+                    VStack(alignment: .leading) {
                         Text("名稱")
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -178,6 +192,23 @@ struct SettingsView: View {
         }
         .padding()
         .frame(minWidth: 500, minHeight: 500)
+        .fileImporter(isPresented: $isChoosingIcon, allowedContentTypes: [.image]) { result in
+            do {
+                let data = try SkillIconImport.thumbnailData(from: result.get())
+                if let iconTarget {
+                    skillManager.setIcon(data, for: iconTarget)
+                } else {
+                    newSkillIcon = data
+                }
+            } catch {
+                showsIconError = true
+            }
+        }
+        .alert("無法匯入圖示", isPresented: $showsIconError) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("請選擇可開啟的圖片，例如 PNG 或 JPG。")
+        }
         .onChange(of: inputMonitor.lastKeyEvent) { event in
             guard !event.key.isEmpty else { return }
             
@@ -199,6 +230,40 @@ struct SettingsView: View {
         }
     }
     
+    private func iconMenu(data: Data?, skillID: UUID?) -> some View {
+        Menu {
+            Button(data == nil ? "選擇圖示…" : "替換圖示…") {
+                iconTarget = skillID
+                isChoosingIcon = true
+            }
+            if data != nil {
+                Button("移除圖示", role: .destructive) {
+                    if let skillID {
+                        skillManager.setIcon(nil, for: skillID)
+                    } else {
+                        newSkillIcon = nil
+                    }
+                }
+            }
+        } label: {
+            Group {
+                if let data {
+                    SkillIcon(data: data, size: 24).equatable()
+                } else {
+                    Image(systemName: "photo")
+                        .foregroundColor(.secondary)
+                        .frame(width: 24, height: 24)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(data == nil ? "選擇圖示" : "替換或移除圖示")
+        .accessibilityLabel("計時器圖示")
+    }
+
     private var versionSection: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         
@@ -213,10 +278,11 @@ struct SettingsView: View {
         let cooldownString = newSkillCD.isEmpty ? "10" : newSkillCD
         
         if let cd = Double(cooldownString), !newSkillName.isEmpty, !newSkillKey.isEmpty {
-            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd)
+            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd, iconData: newSkillIcon)
             newSkillName = ""
             newSkillKey = ""
             newSkillCD = ""
+            newSkillIcon = nil
             isRecordingKey = false
         }
     }
