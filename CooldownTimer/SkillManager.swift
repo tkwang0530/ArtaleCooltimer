@@ -4,6 +4,8 @@ import SwiftUI
 import AVFoundation
 
 class SkillManager: ObservableObject {
+    static let voiceVolumeKey = "voiceAlertVolume"
+
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
     private var timers: [UUID: Timer] = [:]
@@ -132,11 +134,19 @@ class SkillManager: ObservableObject {
     }
 
     private func speak(_ message: String) {
-        guard let alertVoice else { return }
+        let savedVolume = UserDefaults.standard.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
+        let volume = min(1, max(0, savedVolume))
+        guard volume > 0, let alertVoice else { return }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.volume = Float(volume)
         speech.speak(utterance)
+    }
+
+    func previewVoiceAlert() {
+        guard !speech.isSpeaking else { return }
+        speak("語音音量試聽")
     }
     
     func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil) {

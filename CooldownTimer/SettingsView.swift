@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject var skillManager: SkillManager
     @Binding var uiScale: Double
+    @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
     
     @StateObject private var inputMonitor = KeyMonitor()
     @Environment(\.dismiss) var dismiss
@@ -116,13 +117,32 @@ struct SettingsView: View {
             
             Divider()
             
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("介面大小縮放: \(String(format: "%.1fx", uiScale))")
                     .font(.headline)
                 HStack {
                     Text("小")
                     Slider(value: $uiScale, in: 0.5...1.5, step: 0.1)
                     Text("大")
+                }
+
+                Text("語音音量：\(voiceVolume.formatted(.percent.precision(.fractionLength(0))))")
+                    .font(.headline)
+                HStack {
+                    Image(systemName: "speaker.slash")
+                        .accessibilityHidden(true)
+                    Slider(value: $voiceVolume, in: 0...1, step: 0.05) {
+                        Text("語音音量")
+                    }
+                    .labelsHidden()
+                    Image(systemName: "speaker.wave.3")
+                        .accessibilityHidden(true)
+                    Button {
+                        skillManager.previewVoiceAlert()
+                    } label: {
+                        Label("試聽", systemImage: "play.fill")
+                    }
+                    .disabled(voiceVolume == 0)
                 }
             }
             .padding(.horizontal)
