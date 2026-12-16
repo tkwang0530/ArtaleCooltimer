@@ -5,6 +5,7 @@ import Combine
 class KeyMonitor: ObservableObject {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var healthTimer: Timer?
     private var modifierFlags: CGEventFlags = []
 
     struct KeyEvent: Equatable {
@@ -18,7 +19,7 @@ class KeyMonitor: ObservableObject {
     
     init() {}
     
-    func startMonitoring() {
+    func startMonitoring(automaticallyReconnect: Bool = false) {
         stopMonitoring()
 
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -36,13 +37,12 @@ class KeyMonitor: ObservableObject {
             place: .headInsertEventTap,
             options: .listenOnly,
             eventsOfInterest: CGEventMask(eventMask),
-            callback: { (proxy, type, event, refcon) -> Unmanaged<CGEvent>? in
-                let monitor = Unmanaged<KeyMonitor>.fromOpaque(refcon!).takeUnretainedValue()
+            callback: { (_, type, event, refcon) -> Unmanaged<CGEvent>? in
+                guard let refcon else { return Unmanaged.passUnretained(event) }
+                let monitor = Unmanaged<KeyMonitor>.fromOpaque(refcon).takeUnretainedValue()
                 
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    if let tap = monitor.eventTap {
-                        CGEvent.tapEnable(tap: tap, enable: true)
-                    }
+                    monitor.recoverDisabledTap()
                     return nil
                 }
                 
@@ -63,7 +63,38 @@ class KeyMonitor: ObservableObject {
         CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: eventTap, enable: true)
         
-        updateState(isMonitoring: true, permissionError: false)
+        let enabled = CGEvent.tapIsEnabled(tap: eventTap)
+        updateState(isMonitoring: enabled, permissionError: !enabled)
+        if automaticallyReconnect {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                self?.recoverDisabledTap(automaticallyReconnect: true)
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            healthTimer = timer
+        }
+    }
+
+    private func recoverDisabledTap(automaticallyReconnect: Bool = false) {
+        guard let tap = eventTap else { return }
+
+        if CFMachPortIsValid(tap) {
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                modifierFlags = []
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            if CGEvent.tapIsEnabled(tap: tap) {
+                if !isMonitoring || permissionError {
+                    updateState(isMonitoring: true, permissionError: false)
+                }
+                return
+            }
+        }
+
+        if automaticallyReconnect {
+            startMonitoring(automaticallyReconnect: true)
+        } else {
+            updateState(isMonitoring: false, permissionError: false)
+        }
     }
 
     private func handleKeyEvent(event: CGEvent, type: CGEventType) {
@@ -133,12 +164,18 @@ class KeyMonitor: ObservableObject {
     }
     
     func stopMonitoring(updateState shouldUpdateState: Bool = true) {
+        healthTimer?.invalidate()
+        healthTimer = nil
         if let eventTap = eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
         }
 
         if let runLoopSource = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+        }
+
+        if let eventTap {
+            CFMachPortInvalidate(eventTap)
         }
 
         eventTap = nil

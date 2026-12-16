@@ -36,7 +36,7 @@ struct ContentView: View {
                 .strokeBorder(Color.white.opacity(0.1), lineWidth: uiScale)
         )
         .onAppear {
-            keyMonitor.startMonitoring()
+            keyMonitor.startMonitoring(automaticallyReconnect: true)
             updateWindowSize()
         }
         .onChange(of: keyMonitor.lastKeyEvent) { newKeyEvent in
@@ -120,22 +120,24 @@ struct ContentView: View {
             .buttonStyle(.plain)
             
             if keyMonitor.permissionError {
-                Button(action: { keyMonitor.startMonitoring() }) {
+                Button(action: reconnectKeyboard) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.red)
                         .font(.system(size: 14 * uiScale))
                 }
                 .help("權限錯誤：點擊重試")
                 .buttonStyle(.plain)
-            } else if keyMonitor.isMonitoring {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 8 * uiScale, height: 8 * uiScale)
-                    .help("監聽中")
             } else {
-                Circle()
-                    .fill(Color.gray)
-                    .frame(width: 8 * uiScale, height: 8 * uiScale)
+                Button(action: reconnectKeyboard) {
+                    Circle()
+                        .fill(keyMonitor.isMonitoring ? Color.green : Color.gray)
+                        .frame(width: 8 * uiScale, height: 8 * uiScale)
+                        .padding(3 * uiScale)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(keyMonitor.isMonitoring ? "監聽中：點擊重新連線" : "監聽已停止：點擊重試")
+                .accessibilityLabel("重新連線鍵盤監聽")
             }
             
             Button(action: {
@@ -165,11 +167,15 @@ struct ContentView: View {
         .background(Color.black.opacity(0.01))
     }
     
+    private func reconnectKeyboard() {
+        keyMonitor.startMonitoring(automaticallyReconnect: true)
+    }
+
     private var skillListView: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: tileSpacing * uiScale) {
                 ForEach(skillManager.skills.filter { $0.isVisible }) { skill in
-                    SkillRow(skill: skill, scale: uiScale)
+                    SkillRow(skill: skill, scale: uiScale, showsNotes: showsNotes)
                 }
             }
             .padding(.horizontal, horizontalPadding * uiScale)
