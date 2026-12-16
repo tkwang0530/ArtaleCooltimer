@@ -91,8 +91,8 @@
 打包完成後會產生：
 
 - `dist/CooldownTimer.app`
-- `dist/CooldownTimer-macOS-universal.zip`
-- `dist/CooldownTimer-macOS-universal.dmg`
+- `dist/CooldownTimer-<版本>-macOS-universal.zip`
+- `dist/CooldownTimer-<版本>-macOS-universal.dmg`
 - `CooldownTimer.zip`（保留給上方下載連結使用）
 
 預設使用 ad-hoc 簽章，適合本機或可信來源分享。若要讓網路下載後完全不被 Gatekeeper 擋下，需要使用 Apple Developer ID 簽章並 notarize。

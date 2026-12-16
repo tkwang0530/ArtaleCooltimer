@@ -15,10 +15,8 @@ DERIVED_DATA_PATH="$BUILD_DIR/DerivedData"
 APP_NAME="${PROJECT_NAME}.app"
 BUILT_APP="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME"
 APP_OUT="$DIST_DIR/$APP_NAME"
-ZIP_OUT="$DIST_DIR/${PROJECT_NAME}-macOS-universal.zip"
 ROOT_ZIP="$ROOT_DIR/${PROJECT_NAME}.zip"
 DMG_ROOT="$BUILD_DIR/dmg-root"
-DMG_OUT="$DIST_DIR/${PROJECT_NAME}-macOS-universal.dmg"
 
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -29,7 +27,7 @@ if ! xcodebuild -version >/dev/null 2>&1; then
   exit 1
 fi
 
-rm -rf "$DIST_DIR" "$BUILD_DIR"
+rm -rf "$BUILD_DIR"
 mkdir -p "$DIST_DIR" "$BUILD_DIR"
 
 echo "Building $PROJECT_NAME ($CONFIGURATION, universal, macOS $MIN_MACOS+)..."
@@ -51,27 +49,37 @@ if [[ ! -d "$BUILT_APP" ]]; then
   exit 1
 fi
 
-ditto "$BUILT_APP" "$APP_OUT"
-xattr -cr "$APP_OUT" 2>/dev/null || true
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUILT_APP/Contents/Info.plist")"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: unexpected app version: $VERSION" >&2
+  exit 1
+fi
+ZIP_OUT="$DIST_DIR/${PROJECT_NAME}-${VERSION}-macOS-universal.zip"
+DMG_OUT="$DIST_DIR/${PROJECT_NAME}-${VERSION}-macOS-universal.dmg"
+
+xattr -cr "$BUILT_APP" 2>/dev/null || true
 
 echo "Verifying code signature..."
-codesign --verify --deep --strict --verbose=2 "$APP_OUT"
+codesign --verify --deep --strict --verbose=2 "$BUILT_APP"
 
-ARCHS="$(lipo -archs "$APP_OUT/Contents/MacOS/$PROJECT_NAME")"
+ARCHS="$(lipo -archs "$BUILT_APP/Contents/MacOS/$PROJECT_NAME")"
 if [[ "$ARCHS" != *arm64* || "$ARCHS" != *x86_64* ]]; then
   echo "error: expected a universal binary with arm64 and x86_64, got: $ARCHS" >&2
   exit 1
 fi
 
 echo "Creating zip..."
-ditto -c -k --sequesterRsrc --keepParent "$APP_OUT" "$ZIP_OUT"
-cp "$ZIP_OUT" "$ROOT_ZIP"
+ditto -c -k --norsrc --keepParent "$BUILT_APP" "$BUILD_DIR/$PROJECT_NAME.zip"
 
 echo "Creating dmg..."
 mkdir -p "$DMG_ROOT"
-ditto "$APP_OUT" "$DMG_ROOT/$APP_NAME"
+ditto --noextattr "$BUILT_APP" "$DMG_ROOT/$APP_NAME"
 ln -s /Applications "$DMG_ROOT/Applications"
 hdiutil create -volname "$PROJECT_NAME" -srcfolder "$DMG_ROOT" -ov -format UDZO "$DMG_OUT"
+cp "$BUILD_DIR/$PROJECT_NAME.zip" "$ZIP_OUT"
+cp "$ZIP_OUT" "$ROOT_ZIP"
+rm -rf "$APP_OUT"
+ditto --noextattr "$BUILT_APP" "$APP_OUT"
 xattr -cr "$ZIP_OUT" "$ROOT_ZIP" "$DMG_OUT" 2>/dev/null || true
 
 cat <<EOF
