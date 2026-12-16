@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var newSkillName = ""
     @State private var newSkillKey = ""
     @State private var newSkillCD = ""
+    @State private var newSkillNote = ""
     @State private var isRecordingKey = false
     
     @State private var editingSkillId: UUID? = nil
@@ -60,6 +61,9 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .onChange(of: skill.key) { _ in skillManager.save() }
+
+                        noteField(text: $skill.note)
+                            .onChange(of: skill.note) { _ in skillManager.save() }
                         
                         Spacer()
                         
@@ -203,6 +207,13 @@ struct SettingsView: View {
                             .frame(width: 60)
                     }
                     
+                    VStack(alignment: .leading) {
+                        Text("備註")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        noteField(text: $newSkillNote)
+                    }
+
                     Button(action: {
                         addSkill()
                     }) {
@@ -223,7 +234,7 @@ struct SettingsView: View {
             versionSection
         }
         .padding()
-        .frame(minWidth: 500, minHeight: 500)
+        .frame(minWidth: 580, minHeight: 500)
         .fileImporter(isPresented: $isChoosingIcon, allowedContentTypes: [.image]) { result in
             do {
                 let data = try SkillIconImport.thumbnailData(from: result.get())
@@ -308,6 +319,17 @@ struct SettingsView: View {
         .accessibilityLabel("計時器圖示")
     }
 
+    private func noteField(text: Binding<String>) -> some View {
+        TextField("備註", text: Binding(
+            get: { text.wrappedValue },
+            set: { text.wrappedValue = Skill.limitedNote($0) }
+        ))
+        .textFieldStyle(.roundedBorder)
+        .frame(width: 86)
+        .help("最多 \(Skill.noteLimit) 個字元，留空不顯示")
+        .accessibilityHint("最多 \(Skill.noteLimit) 個字元，留空不顯示")
+    }
+
     private var versionSection: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         
@@ -322,10 +344,11 @@ struct SettingsView: View {
         let cooldownString = newSkillCD.isEmpty ? "10" : newSkillCD
         
         if let cd = Double(cooldownString), !newSkillName.isEmpty, !newSkillKey.isEmpty {
-            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd, iconData: newSkillIcon)
+            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd, iconData: newSkillIcon, note: newSkillNote)
             newSkillName = ""
             newSkillKey = ""
             newSkillCD = ""
+            newSkillNote = ""
             newSkillIcon = nil
             isRecordingKey = false
         }

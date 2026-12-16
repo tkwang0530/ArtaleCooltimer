@@ -149,9 +149,10 @@ class SkillManager: ObservableObject {
         speak("語音音量試聽")
     }
     
-    func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil) {
+    func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil, note: String = "") {
         var newSkill = Skill(name: name, key: key, cooldown: cooldown)
         newSkill.iconData = iconData
+        newSkill.note = Skill.limitedNote(note)
         skills.append(newSkill)
         saveSkills()
     }

@@ -14,7 +14,11 @@ struct ContentView: View {
     private let horizontalPadding: CGFloat = 10
 
     private var windowHeight: CGFloat {
-        (headerHeight + SkillRow.height + listBottomPadding) * uiScale
+        (headerHeight + SkillRow.height + (showsNotes ? SkillRow.noteRowHeight : 0) + listBottomPadding) * uiScale
+    }
+
+    private var showsNotes: Bool {
+        skillManager.skills.contains { $0.isVisible && !$0.displayNote.isEmpty }
     }
     
     var body: some View {
@@ -45,6 +49,9 @@ struct ContentView: View {
             updateWindowSize()
         }
         .onChange(of: skillManager.skills.filter { $0.isVisible }.count) { _ in
+            updateWindowSize()
+        }
+        .onChange(of: showsNotes) { _ in
             updateWindowSize()
         }
     }
@@ -175,11 +182,58 @@ struct ContentView: View {
 struct SkillRow: View {
     static let width: CGFloat = 76
     static let height: CGFloat = 104
+    static let noteRowHeight: CGFloat = 24
 
     let skill: Skill
     let scale: Double
+    let showsNotes: Bool
     
     var body: some View {
+        VStack(spacing: 0) {
+            timerContent
+                .frame(height: Self.height * scale)
+
+            if showsNotes {
+                ZStack(alignment: .top) {
+                    if !skill.displayNote.isEmpty {
+                        Text(skill.displayNote)
+                            .font(.system(size: 15 * scale, weight: .bold))
+                            .foregroundColor(Color(red: 0.18, green: 0.13, blue: 0.05))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .padding(.horizontal, 3 * scale)
+                            .frame(width: 66 * scale, height: 20 * scale)
+                            .background(
+                                Color(red: 1, green: 0.81, blue: 0.51),
+                                in: RoundedRectangle(cornerRadius: 4 * scale)
+                            )
+                    }
+                }
+                .frame(height: Self.noteRowHeight * scale, alignment: .top)
+            }
+        }
+        .frame(width: Self.width * scale)
+        .background(
+            skill.isActive
+                ? Color(red: 0.31, green: 0.17, blue: 0.17)
+                : Color(red: 62.0 / 255, green: 71.0 / 255, blue: 65.0 / 255),
+            in: RoundedRectangle(cornerRadius: 8 * scale)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8 * scale)
+                .strokeBorder(
+                    skill.isActive ? Color(red: 0.68, green: 0.30, blue: 0.30) : Color(red: 0.38, green: 0.68, blue: 0.49),
+                    lineWidth: 1.25 * scale
+                )
+        )
+        .help(skill.name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(skill.name)，\(skill.key)")
+        .accessibilityValue(skill.isActive ? "剩餘 \(skill.remainingTime, specifier: "%.0f") 秒" : "就緒")
+        .accessibilityHint(skill.displayNote)
+    }
+
+    private var timerContent: some View {
         VStack(spacing: 4 * scale) {
             Text(skill.key)
                 .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
@@ -221,24 +275,6 @@ struct SkillRow: View {
             }
             .frame(width: 64 * scale, height: 24 * scale)
         }
-        .frame(width: Self.width * scale, height: Self.height * scale)
-        .background(
-            skill.isActive
-                ? Color(red: 0.31, green: 0.17, blue: 0.17)
-                : Color(red: 62.0 / 255, green: 71.0 / 255, blue: 65.0 / 255),
-            in: RoundedRectangle(cornerRadius: 8 * scale)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8 * scale)
-                .strokeBorder(
-                    skill.isActive ? Color(red: 0.68, green: 0.30, blue: 0.30) : Color(red: 0.38, green: 0.68, blue: 0.49),
-                    lineWidth: 1.25 * scale
-                )
-        )
-        .help(skill.name)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(skill.name)，\(skill.key)")
-        .accessibilityValue(skill.isActive ? "剩餘 \(skill.remainingTime, specifier: "%.0f") 秒" : "就緒")
     }
 }
 

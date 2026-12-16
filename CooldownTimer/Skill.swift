@@ -1,6 +1,8 @@
 import Foundation
 
 struct Skill: Identifiable, Codable {
+    static let noteLimit = 4
+
     let id: UUID
     var name: String
     var key: String
@@ -11,6 +13,15 @@ struct Skill: Identifiable, Codable {
     var repeatsWhenFinished: Bool = false
     var iconData: Data?
     var voiceAlertsEnabled = false
+    var note = ""
+
+    var displayNote: String {
+        Self.limitedNote(note).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func limitedNote(_ text: String) -> String {
+        String(text.prefix(noteLimit))
+    }
     
     init(name: String, key: String, cooldown: Double, isVisible: Bool = true, repeatsWhenFinished: Bool = false) {
         self.id = UUID()
@@ -34,6 +45,7 @@ struct Skill: Identifiable, Codable {
         case repeatsWhenFinished
         case iconData
         case voiceAlertsEnabled
+        case note
     }
 
     init(from decoder: Decoder) throws {
@@ -49,5 +61,6 @@ struct Skill: Identifiable, Codable {
         repeatsWhenFinished = try container.decodeIfPresent(Bool.self, forKey: .repeatsWhenFinished) ?? false
         iconData = try container.decodeIfPresent(Data.self, forKey: .iconData)
         voiceAlertsEnabled = try container.decodeIfPresent(Bool.self, forKey: .voiceAlertsEnabled) ?? false
+        note = Self.limitedNote(try container.decodeIfPresent(String.self, forKey: .note) ?? "")
     }
 }
