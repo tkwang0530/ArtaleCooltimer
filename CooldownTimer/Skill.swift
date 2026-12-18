@@ -1,5 +1,22 @@
 import Foundation
 
+struct VoiceAlert: Codable, Equatable {
+    static let nameToken = "{名稱}"
+    static let defaults = [
+        VoiceAlert(seconds: 12, message: "{名稱}10秒，{名稱}10秒"),
+        VoiceAlert(seconds: 7, message: "{名稱}5秒"),
+        VoiceAlert(seconds: 2, message: "{名稱}出現"),
+    ]
+
+    var seconds: Int
+    var message: String
+
+    func resolvedMessage(name: String) -> String {
+        message.replacingOccurrences(of: Self.nameToken, with: name)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 struct Skill: Identifiable, Codable {
     static let noteLimit = 4
 
@@ -13,6 +30,7 @@ struct Skill: Identifiable, Codable {
     var repeatsWhenFinished: Bool = false
     var iconData: Data?
     var voiceAlertsEnabled = false
+    var voiceAlerts = VoiceAlert.defaults
     var note = ""
 
     var displayNote: String {
@@ -45,6 +63,7 @@ struct Skill: Identifiable, Codable {
         case repeatsWhenFinished
         case iconData
         case voiceAlertsEnabled
+        case voiceAlerts
         case note
     }
 
@@ -61,6 +80,10 @@ struct Skill: Identifiable, Codable {
         repeatsWhenFinished = try container.decodeIfPresent(Bool.self, forKey: .repeatsWhenFinished) ?? false
         iconData = try container.decodeIfPresent(Data.self, forKey: .iconData)
         voiceAlertsEnabled = try container.decodeIfPresent(Bool.self, forKey: .voiceAlertsEnabled) ?? false
+        if let alerts = try? container.decode([VoiceAlert].self, forKey: .voiceAlerts),
+           alerts.count == VoiceAlert.defaults.count, alerts.allSatisfy({ $0.seconds >= 0 }) {
+            voiceAlerts = alerts
+        }
         note = Self.limitedNote(try container.decodeIfPresent(String.self, forKey: .note) ?? "")
     }
 }

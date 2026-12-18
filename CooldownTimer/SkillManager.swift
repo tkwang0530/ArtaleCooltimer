@@ -8,6 +8,7 @@ class SkillManager: ObservableObject {
 
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
+    var isEditingVoiceAlerts = false
     private var timers: [UUID: Timer] = [:]
     private lazy var speech = AVSpeechSynthesizer()
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
@@ -60,7 +61,7 @@ class SkillManager: ObservableObject {
     }
     
     func triggerSkill(withKey key: String) {
-        guard !isInputLocked else { return }
+        guard !isInputLocked, !isEditingVoiceAlerts else { return }
         
         let requestedKey = canonicalKey(key)
         let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
@@ -113,24 +114,26 @@ class SkillManager: ObservableObject {
         }
     }
 
-    static func voiceMessages(for skill: Skill, previous: Double) -> [String] {
+    static func voiceMessages(for skill: Skill, previous: Double? = nil) -> [String] {
         guard skill.voiceAlertsEnabled else { return [] }
         // Ignore floating-point residue so a threshold is crossed only once.
         let epsilon = 0.000001
-        var messages = [10, 2].compactMap { seconds -> String? in
-            let threshold = Double(seconds) + epsilon
-            guard previous > threshold, skill.remainingTime <= threshold else { return nil }
-            return "\(skill.name)\(seconds)秒"
+        return skill.voiceAlerts.sorted { $0.seconds > $1.seconds }.compactMap { alert in
+            let threshold = Double(alert.seconds)
+            if let previous {
+                guard previous > threshold + epsilon, skill.remainingTime <= threshold + epsilon else { return nil }
+            } else {
+                guard abs(skill.remainingTime - threshold) <= epsilon else { return nil }
+            }
+            let message = alert.resolvedMessage(name: skill.name)
+            return message.isEmpty ? nil : message
         }
-        if skill.remainingTime == 0 {
-            messages.append("\(skill.name)出現")
-        }
-        return messages
     }
 
     private func announceCycleStart(for skill: Skill) {
-        guard skill.voiceAlertsEnabled, skill.cooldown == 10 || skill.cooldown == 2 else { return }
-        speak("\(skill.name)\(Int(skill.cooldown))秒")
+        for message in Self.voiceMessages(for: skill) {
+            speak(message)
+        }
     }
 
     private func speak(_ message: String) {
@@ -144,9 +147,15 @@ class SkillManager: ObservableObject {
         speech.speak(utterance)
     }
 
-    func previewVoiceAlert() {
-        guard !speech.isSpeaking else { return }
-        speak("語音音量試聽")
+    func previewVoiceAlert(_ message: String = "語音音量試聽") {
+        guard !message.isEmpty, !speech.isSpeaking else { return }
+        speak(message)
+    }
+
+    func setVoiceAlerts(_ alerts: [VoiceAlert], for id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id }) else { return }
+        skills[index].voiceAlerts = alerts
+        saveSkills()
     }
     
     func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil, note: String = "") {

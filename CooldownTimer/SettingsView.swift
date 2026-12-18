@@ -20,6 +20,7 @@ struct SettingsView: View {
     @State private var iconTarget: UUID?
     @State private var isChoosingIcon = false
     @State private var showsIconError = false
+    @State private var voiceAlertSkill: Skill?
     
     var body: some View {
         VStack(spacing: 20) {
@@ -76,17 +77,7 @@ struct SettingsView: View {
                         Text("秒")
                             .foregroundColor(.secondary)
 
-                        Button(action: {
-                            skill.voiceAlertsEnabled.toggle()
-                            skillManager.save()
-                        }) {
-                            Image(systemName: skill.voiceAlertsEnabled ? "speaker.wave.2.fill" : "speaker.slash")
-                                .foregroundColor(skill.voiceAlertsEnabled ? .blue : .secondary)
-                                .frame(width: 20)
-                        }
-                        .buttonStyle(.plain)
-                        .help(skill.voiceAlertsEnabled ? "關閉語音提示" : "開啟語音提示")
-                        .accessibilityLabel(skill.voiceAlertsEnabled ? "關閉語音提示" : "開啟語音提示")
+                        voiceControls(for: $skill)
                         
                         Button(action: {
                             skill.repeatsWhenFinished.toggle()
@@ -235,6 +226,12 @@ struct SettingsView: View {
         }
         .padding()
         .frame(minWidth: 580, minHeight: 500)
+        .sheet(item: $voiceAlertSkill, onDismiss: {
+            skillManager.isEditingVoiceAlerts = false
+        }) { skill in
+            VoiceAlertSettings(skill: skill)
+                .environmentObject(skillManager)
+        }
         .fileImporter(isPresented: $isChoosingIcon, allowedContentTypes: [.image]) { result in
             do {
                 let data = try SkillIconImport.thumbnailData(from: result.get())
@@ -319,6 +316,50 @@ struct SettingsView: View {
         .accessibilityLabel("計時器圖示")
     }
 
+    private func voiceControls(for skill: Binding<Skill>) -> some View {
+        let enabled = skill.wrappedValue.voiceAlertsEnabled
+        let toggleTitle = enabled ? "關閉語音提示" : "開啟語音提示"
+        let outline = RoundedRectangle(cornerRadius: 5)
+
+        return HStack(spacing: 0) {
+            Button {
+                skill.wrappedValue.voiceAlertsEnabled.toggle()
+                skillManager.save()
+            } label: {
+                Image(systemName: enabled ? "speaker.wave.2.fill" : "speaker.slash")
+                    .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+                    .frame(width: 27, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .help(toggleTitle)
+            .accessibilityLabel(toggleTitle)
+
+            Divider().frame(height: 16)
+                .accessibilityHidden(true)
+
+            Button {
+                if isRecordingKey { newSkillKey = "" }
+                isRecordingKey = false
+                editingSkillId = nil
+                inputMonitor.stopMonitoring()
+                skillManager.isEditingVoiceAlerts = true
+                voiceAlertSkill = skill.wrappedValue
+            } label: {
+                Image(systemName: "gearshape")
+                    .foregroundStyle(.primary)
+                    .frame(width: 27, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .help("進階語音提醒")
+            .accessibilityLabel("\(skill.wrappedValue.name)的進階語音提醒")
+        }
+        .buttonStyle(.borderless)
+        .background(outline.fill(Color.primary.opacity(0.035)))
+        .overlay { outline.strokeBorder(Color.primary.opacity(0.19)).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("語音提醒")
+    }
+
     private func noteField(text: Binding<String>) -> some View {
         TextField("備註", text: Binding(
             get: { text.wrappedValue },
@@ -352,5 +393,91 @@ struct SettingsView: View {
             newSkillIcon = nil
             isRecordingKey = false
         }
+    }
+}
+
+private struct VoiceAlertSettings: View {
+    @EnvironmentObject private var skillManager: SkillManager
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
+    @State private var seconds: [String]
+    @State private var messages: [String]
+    private let skill: Skill
+
+    init(skill: Skill) {
+        self.skill = skill
+        _seconds = State(initialValue: skill.voiceAlerts.map { String($0.seconds) })
+        _messages = State(initialValue: skill.voiceAlerts.map(\.message))
+    }
+
+    private var alerts: [VoiceAlert]? {
+        let parsed = seconds.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard parsed.count == seconds.count, parsed.allSatisfy({ $0 >= 0 }) else { return nil }
+        return zip(parsed, messages).map { VoiceAlert(seconds: $0.0, message: $0.1) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("進階語音提醒")
+                .font(.title2.bold())
+            Text(skill.name)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Text("剩餘秒數").frame(width: 70, alignment: .leading)
+                Text("提醒文案")
+                Spacer()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            ForEach(seconds.indices, id: \.self) { index in
+                let preview = VoiceAlert(seconds: 0, message: messages[index]).resolvedMessage(name: skill.name)
+                HStack {
+                    TextField("提醒 \(index + 1) 的剩餘秒數", text: $seconds[index], prompt: Text("秒"))
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 70)
+                    TextField("提醒 \(index + 1) 的文案", text: $messages[index], prompt: Text(VoiceAlert.nameToken))
+                    Button {
+                        skillManager.previewVoiceAlert(preview)
+                    } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .help("試聽")
+                    .accessibilityLabel("試聽第 \(index + 1) 組提醒")
+                    .disabled(preview.isEmpty || voiceVolume == 0)
+                }
+                .textFieldStyle(.roundedBorder)
+            }
+
+            Text("「\(VoiceAlert.nameToken)」會代入計時器名稱。文案留空可停用該組提醒。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if alerts == nil {
+                Text("剩餘秒數須為 0 或正整數。")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Button("恢復預設") {
+                    seconds = VoiceAlert.defaults.map { String($0.seconds) }
+                    messages = VoiceAlert.defaults.map(\.message)
+                }
+                Spacer()
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("儲存") {
+                    guard let alerts else { return }
+                    skillManager.setVoiceAlerts(alerts, for: skill.id)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(alerts == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
     }
 }
