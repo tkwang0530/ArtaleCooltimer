@@ -6,7 +6,7 @@ struct CooldownTimerApp: App {
     
     @StateObject private var skillManager = SkillManager()
     
-    @AppStorage("uiScale") private var uiScale: Double = 1.0
+    @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
     
     var body: some Scene {
         WindowGroup {

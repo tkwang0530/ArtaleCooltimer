@@ -5,11 +5,14 @@ import AVFoundation
 
 class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
+    static let uiScaleKey = "uiScale"
 
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
     var isEditingVoiceAlerts = false
     private var timers: [UUID: Timer] = [:]
+    private let defaults: UserDefaults
+    private let resourceBundle: Bundle
     private lazy var speech = AVSpeechSynthesizer()
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -19,7 +22,9 @@ class SkillManager: ObservableObject {
             ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }()
     
-    init() {
+    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main) {
+        self.defaults = defaults
+        self.resourceBundle = resourceBundle
         loadSkills()
     }
     
@@ -27,23 +32,36 @@ class SkillManager: ObservableObject {
     
     func saveSkills() {
         if let encoded = try? JSONEncoder().encode(skills) {
-            UserDefaults.standard.set(encoded, forKey: saveKey)
+            defaults.set(encoded, forKey: saveKey)
         }
     }
     
     func loadSkills() {
-        if let data = UserDefaults.standard.data(forKey: saveKey),
-           let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
-            skills = decoded.map { skill in
-                var cleanSkill = skill
-                cleanSkill.isActive = false
-                cleanSkill.remainingTime = 0
-                return cleanSkill
+        if defaults.object(forKey: saveKey) != nil {
+            if let data = defaults.data(forKey: saveKey),
+               let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
+                skills = decoded.map { skill in
+                    var cleanSkill = skill
+                    cleanSkill.isActive = false
+                    cleanSkill.remainingTime = 0
+                    return cleanSkill
+                }
+            } else {
+                loadDefaultSkills()
             }
+            return
+        }
+
+        if let url = resourceBundle.url(forResource: "ArkariumStarter", withExtension: "json"),
+           let data = try? Data(contentsOf: url),
+           let backup = try? SettingsBackup.decode(data) {
+            skills = backup.skills
+            defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
+            defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
         } else {
             loadDefaultSkills()
-            saveSkills()
         }
+        saveSkills()
     }
     
     func loadDefaultSkills() {
@@ -137,7 +155,7 @@ class SkillManager: ObservableObject {
     }
 
     private func speak(_ message: String) {
-        let savedVolume = UserDefaults.standard.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
+        let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
         guard volume > 0, let alertVoice else { return }
         let utterance = AVSpeechUtterance(string: message)

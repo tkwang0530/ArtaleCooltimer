@@ -4,7 +4,7 @@ struct ContentView: View {
     @EnvironmentObject var skillManager: SkillManager
     
     @StateObject private var keyMonitor = KeyMonitor()
-    @AppStorage("uiScale") private var uiScale: Double = 1.0
+    @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
     
     @Environment(\.openWindow) var openWindow
 
