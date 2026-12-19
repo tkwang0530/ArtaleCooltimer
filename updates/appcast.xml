@@ -1,0 +1,19 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>CooldownTimer</title>
+        <sparkle:bundleIdentifier>Ming.CooldownTimer</sparkle:bundleIdentifier>
+        <item>
+            <title>1.9.0</title>
+            <pubDate>Sat, 19 Dec 2026 15:42:43 -0800</pubDate>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>1.9.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.9.0/CooldownTimer-1.9.0-macOS-universal.zip" length="1896447" type="application/octet-stream" sparkle:edSignature="k2Rw/Ae84zk6ozvuOKQ1grQC63Cf5YWTNcfwqwHxFF53UkGp/BnH5qiUTW8vazRMfWl9p/bL6R7DCdhC2WQpAg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: gO9OXJQS1XG4bhLjeE9VGJovVkl2evr+mahYmbq8US5ql1npOh04ri+hPrN2UkWJJhK3Mx+JUe+kO2Eb5byNBA==
+length: 1157
+-->
