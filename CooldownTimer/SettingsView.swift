@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -21,6 +22,19 @@ struct SettingsView: View {
     @State private var isChoosingIcon = false
     @State private var showsIconError = false
     @State private var voiceAlertSkill: Skill?
+    @State private var pendingImport: PendingImport?
+    @State private var confirmsImport = false
+    @State private var backupNotice: BackupNotice?
+
+    private struct PendingImport {
+        let filename: String
+        let backup: SettingsBackup
+    }
+
+    private struct BackupNotice {
+        let title: String
+        let message: String
+    }
     
     var body: some View {
         VStack(spacing: 20) {
@@ -117,7 +131,7 @@ struct SettingsView: View {
                     .font(.headline)
                 HStack {
                     Text("小")
-                    Slider(value: $uiScale, in: 0.5...1.5, step: 0.1)
+                    Slider(value: $uiScale, in: SettingsBackup.scaleRange, step: 0.1)
                     Text("大")
                 }
 
@@ -126,7 +140,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "speaker.slash")
                         .accessibilityHidden(true)
-                    Slider(value: $voiceVolume, in: 0...1, step: 0.05) {
+                    Slider(value: $voiceVolume, in: SettingsBackup.volumeRange, step: 0.05) {
                         Text("語音音量")
                     }
                     .labelsHidden()
@@ -222,7 +236,16 @@ struct SettingsView: View {
             
             Divider()
             
-            versionSection
+            HStack {
+                Button(action: importBackup) {
+                    Label("匯入設定…", systemImage: "square.and.arrow.down")
+                }
+                Button(action: exportBackup) {
+                    Label("匯出設定…", systemImage: "square.and.arrow.up")
+                }
+                Spacer()
+                versionSection
+            }
         }
         .padding()
         .frame(minWidth: 580, minHeight: 500)
@@ -248,6 +271,25 @@ struct SettingsView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("請選擇可開啟的圖片，例如 PNG 或 JPG。")
+        }
+        .alert("覆蓋目前設定？", isPresented: $confirmsImport, presenting: pendingImport) { incoming in
+            Button("取消", role: .cancel) { pendingImport = nil }
+            Button("覆蓋匯入", role: .destructive) {
+                skillManager.restoreSkills(from: incoming.backup)
+                uiScale = incoming.backup.uiScale
+                voiceVolume = incoming.backup.voiceVolume
+                pendingImport = nil
+            }
+        } message: { incoming in
+            Text("「\(incoming.filename)」包含 \(incoming.backup.skills.count) 個計時器，將取代目前的 \(skillManager.skills.count) 個計時器、語音音量和介面縮放。正在進行的倒數也會停止。")
+        }
+        .alert(backupNotice?.title ?? "", isPresented: Binding(
+            get: { backupNotice != nil },
+            set: { if !$0 { backupNotice = nil } }
+        ), presenting: backupNotice) { _ in
+            Button("好", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
         }
         .onChange(of: inputMonitor.lastKeyEvent) { event in
             guard !event.key.isEmpty else { return }
@@ -377,8 +419,53 @@ struct SettingsView: View {
         return Text("Version: \(version)")
             .font(.caption)
             .foregroundColor(.secondary)
-            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.bottom, 5)
+    }
+
+    private func importBackup() {
+        let panel = NSOpenPanel()
+        panel.title = "匯入設定"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        openBackupPanel(panel) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                let backup = try SettingsBackup.decode(Data(contentsOf: url))
+                pendingImport = PendingImport(filename: url.lastPathComponent, backup: backup)
+                confirmsImport = true
+            } catch {
+                let message = error is DecodingError ? "請選擇由 Cooldown Timer 匯出的 JSON 檔。" : error.localizedDescription
+                backupNotice = BackupNotice(title: "無法匯入設定", message: message)
+            }
+        }
+    }
+
+    private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.title = "匯出設定"
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "CooldownTimer-settings.json"
+        openBackupPanel(panel) { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                let backup = SettingsBackup(skills: skillManager.skills, uiScale: uiScale, voiceVolume: voiceVolume)
+                try backup.encoded().write(to: url, options: .atomic)
+            } catch {
+                backupNotice = BackupNotice(title: "無法匯出設定", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func openBackupPanel(_ panel: NSSavePanel, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        if isRecordingKey { newSkillKey = "" }
+        isRecordingKey = false
+        editingSkillId = nil
+        inputMonitor.stopMonitoring()
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            panel.begin(completionHandler: completion)
+        }
     }
     
     private func addSkill() {

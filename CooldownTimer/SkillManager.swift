@@ -192,6 +192,12 @@ class SkillManager: ObservableObject {
             skills[index].remainingTime = 0
         }
     }
+
+    func restoreSkills(from backup: SettingsBackup) {
+        resetAllCooldowns()
+        skills = backup.skills
+        saveSkills()
+    }
     
     func move(from source: IndexSet, to destination: Int) {
         skills.move(fromOffsets: source, toOffset: destination)
