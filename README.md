@@ -14,6 +14,12 @@
 
 ### 更新紀錄
 
+#### v1.9.0
+
+- 設定頁新增「檢查更新」與「自動檢查更新」。自動檢查預設關閉；找到新版時會先詢問，不會靜默安裝。
+- 安裝更新後由 Sparkle 重新開啟 App，並顯示一次此版本的更新內容。
+- 升級保留既有計時器、圖示、備註、語音音量和縮放；設定另存至 Application Support，供讀不到偏好設定時復原。
+
 #### v1.8.0
 
 - 設定頁新增「匯入設定」與「匯出設定」。一份 JSON 即可備份所有計時器，包括隱藏項目、快捷鍵、CD、循環、備註與自訂語音，也會保留介面縮放和語音音量。
@@ -95,6 +101,14 @@
 如果已開啟兩項權限但還是沒反應，先結束 App，在「輔助使用」和「輸入監控」都用「−」移除舊項目，再用「＋」重新加入你現在使用的同一份 App。確認兩個開關都開啟後，重新開啟 App 再測試。移除權限項目不會刪除 App 或計時器。
 
 ## 開發與打包
+
+### 發布 App 更新
+
+1. 提高行銷版號和 build number，並更新 `CooldownTimer/WhatsNew.txt`。此檔是升級後首次開啟時顯示的文字。
+2. 使用打包腳本產出帶版號的 ZIP 和 DMG。用 [Sparkle 2.11 工具](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) 執行 `bash scripts/generate-update-feed.sh /path/to/Sparkle/bin dist/CooldownTimer-1.9.0-macOS-universal.zip`（換成要發行的版號）。
+3. 將 ZIP 與 DMG 上傳至同版號的 GitHub Release，例如 `v1.9.0`。確認 ZIP 可公開下載後，才提交及推送產生的 `updates/appcast.xml` 至 `main`。
+
+打包後不要再修改 ZIP 或簽好的 appcast。簽章私鑰由發布者的 macOS 鑰匙圈保管（Sparkle 帳號名 `ArtaleCooltimer`），勿上傳至 Git。沒有內建更新器的舊版需要手動安裝一次。
 
 ### 一鍵打包
 

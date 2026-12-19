@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var skillManager: SkillManager
+    @EnvironmentObject private var updates: AppUpdates
     @Binding var uiScale: Double
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
     
@@ -126,6 +127,18 @@ struct SettingsView: View {
             
             Divider()
             
+            HStack {
+                Toggle("自動檢查更新", isOn: Binding(
+                    get: { updates.automaticallyChecks },
+                    set: { updates.setAutomaticallyChecks($0) }
+                ))
+                Spacer()
+                Button(action: updates.check) {
+                    Label("檢查更新…", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(!updates.canCheck)
+            }
+
             VStack(alignment: .leading, spacing: 12) {
                 Text("介面大小縮放: \(String(format: "%.1fx", uiScale))")
                     .font(.headline)
@@ -275,9 +288,9 @@ struct SettingsView: View {
         .alert("覆蓋目前設定？", isPresented: $confirmsImport, presenting: pendingImport) { incoming in
             Button("取消", role: .cancel) { pendingImport = nil }
             Button("覆蓋匯入", role: .destructive) {
-                skillManager.restoreSkills(from: incoming.backup)
                 uiScale = incoming.backup.uiScale
                 voiceVolume = incoming.backup.voiceVolume
+                skillManager.restoreSkills(from: incoming.backup)
                 pendingImport = nil
             }
         } message: { incoming in
@@ -307,6 +320,8 @@ struct SettingsView: View {
                 inputMonitor.stopMonitoring()
             }
         }
+        .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
+        .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
         .onDisappear {
             inputMonitor.stopMonitoring()
         }

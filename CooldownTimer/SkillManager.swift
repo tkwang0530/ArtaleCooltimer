@@ -6,6 +6,8 @@ import AVFoundation
 class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
     static let uiScaleKey = "uiScale"
+    static let settingsBackupURL = URL.applicationSupportDirectory
+        .appendingPathComponent("Ming.CooldownTimer/Settings.json")
 
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
@@ -13,6 +15,7 @@ class SkillManager: ObservableObject {
     private var timers: [UUID: Timer] = [:]
     private let defaults: UserDefaults
     private let resourceBundle: Bundle
+    private let backupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -22,9 +25,10 @@ class SkillManager: ObservableObject {
             ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }()
     
-    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main) {
+    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil) {
         self.defaults = defaults
         self.resourceBundle = resourceBundle
+        self.backupURL = backupURL
         loadSkills()
     }
     
@@ -33,35 +37,63 @@ class SkillManager: ObservableObject {
     func saveSkills() {
         if let encoded = try? JSONEncoder().encode(skills) {
             defaults.set(encoded, forKey: saveKey)
+            backUpSettings()
+        }
+    }
+
+    func backUpSettings() {
+        guard let backupURL else { return }
+        let backup = SettingsBackup(
+            skills: skills,
+            uiScale: defaults.object(forKey: Self.uiScaleKey) as? Double ?? 1,
+            voiceVolume: defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
+        )
+        do {
+            try FileManager.default.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try backup.encoded().write(to: backupURL, options: .atomic)
+        } catch {
+            NSLog("Could not back up timer settings: %@", error.localizedDescription)
         }
     }
     
     func loadSkills() {
-        if defaults.object(forKey: saveKey) != nil {
-            if let data = defaults.data(forKey: saveKey),
-               let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
-                skills = decoded.map { skill in
-                    var cleanSkill = skill
-                    cleanSkill.isActive = false
-                    cleanSkill.remainingTime = 0
-                    return cleanSkill
-                }
-            } else {
-                loadDefaultSkills()
+        if let data = defaults.data(forKey: saveKey),
+           let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
+            skills = decoded.map { skill in
+                var cleanSkill = skill
+                cleanSkill.isActive = false
+                cleanSkill.remainingTime = 0
+                return cleanSkill
             }
+            backUpSettings()
+            return
+        }
+        if let backupURL, let data = try? Data(contentsOf: backupURL),
+           let backup = try? SettingsBackup.decode(data) {
+            loadSettings(backup)
+            saveSkills()
+            return
+        }
+        if defaults.object(forKey: saveKey) != nil ||
+            backupURL.map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
+            loadDefaultSkills()
             return
         }
 
         if let url = resourceBundle.url(forResource: "ArkariumStarter", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let backup = try? SettingsBackup.decode(data) {
-            skills = backup.skills
-            defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
-            defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
+            loadSettings(backup)
         } else {
             loadDefaultSkills()
         }
         saveSkills()
+    }
+
+    private func loadSettings(_ backup: SettingsBackup) {
+        skills = backup.skills
+        defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
+        defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
     }
     
     func loadDefaultSkills() {

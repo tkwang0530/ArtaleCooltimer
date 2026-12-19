@@ -1,10 +1,11 @@
+import Sparkle
 import SwiftUI
 
 @main
 struct CooldownTimerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
-    @StateObject private var skillManager = SkillManager()
+    @StateObject private var skillManager = SkillManager(backupURL: SkillManager.settingsBackupURL)
     
     @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
     
@@ -18,12 +19,14 @@ struct CooldownTimerApp: App {
         Window("設定", id: "settings") {
             SettingsView(uiScale: $uiScale)
                 .environmentObject(skillManager)
+                .environmentObject(appDelegate.updates)
         }
         .defaultSize(width: 520, height: 500)
     }
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate {
+    let updates = AppUpdates()
     var statusItem: NSStatusItem?
     var window: NSWindow?
     
@@ -31,10 +34,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         
         setupStatusBar()
+        updates.start()
 
         DispatchQueue.main.async {
             self.attachMainWindowIfNeeded()
+            self.showWhatsNew()
         }
+    }
+
+    private func showWhatsNew() {
+        let bundle = Bundle.main
+        let defaults = UserDefaults.standard
+        guard let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String else { return }
+        let key = "lastLaunchedMarketingVersion"
+        let previous = defaults.string(forKey: key)
+        defaults.set(version, forKey: key)
+        guard let previous, version.compare(previous, options: .numeric) == .orderedDescending,
+              let url = bundle.url(forResource: "WhatsNew", withExtension: "txt"),
+              let notes = try? String(contentsOf: url, encoding: .utf8) else { return }
+
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "已更新至 " + version
+        alert.informativeText = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        alert.addButton(withTitle: "知道了")
+        alert.window.level = .floating
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
     
     func setupStatusBar() {

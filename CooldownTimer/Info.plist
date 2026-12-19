@@ -34,5 +34,21 @@
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/tkwang0530/ArtaleCooltimer/main/updates/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>trMq7XJdag3WCsD3fFEVO7nxvuWqZcrvi/OtCDK9iso=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUAllowsKeyRotationBeforeExtraction</key>
+	<false/>
 </dict>
 </plist>
