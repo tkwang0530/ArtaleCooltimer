@@ -67,6 +67,15 @@ struct Skill: Identifiable, Codable {
         case note
     }
 
+    func duplicated() -> Skill {
+        var copy = Skill(name: name, key: key, cooldown: cooldown, isVisible: isVisible, repeatsWhenFinished: repeatsWhenFinished)
+        copy.iconData = iconData
+        copy.note = note
+        copy.voiceAlertsEnabled = voiceAlertsEnabled
+        copy.voiceAlerts = voiceAlerts
+        return copy
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 

@@ -24,7 +24,20 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerView
-            skillListView
+            if skillManager.skills.contains(where: \.isVisible) {
+                skillListView
+            } else {
+                Button {
+                    showSettings()
+                } label: {
+                    Label(skillManager.needsStarterChoice ? "選擇第一套配置" : "沒有顯示中的計時器", systemImage: "gearshape")
+                        .font(.system(size: 13 * uiScale))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .help("開啟按鍵設定")
+                .frame(maxWidth: .infinity, minHeight: SkillRow.height * uiScale)
+            }
             Spacer(minLength: 0)
         }
         .frame(height: windowHeight, alignment: .top)
@@ -92,7 +105,7 @@ struct ContentView: View {
                 .scaledToFit()
                 .frame(width: 20 * uiScale, height: 20 * uiScale)
             
-            Text("Cooldown Timer")
+            Text(skillManager.profiles.first { $0.id == skillManager.activeProfileID }?.name ?? "Cooldown Timer")
                 .font(.system(size: 14 * uiScale, weight: .semibold))
                 .foregroundColor(.white)
                 .lineLimit(1)
@@ -140,15 +153,7 @@ struct ContentView: View {
                 .accessibilityLabel("重新連線鍵盤監聽")
             }
             
-            Button(action: {
-                openWindow(id: "settings")
-                DispatchQueue.main.async {
-                    if let settingsWindow = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" || $0.title == "設定" }) {
-                        settingsWindow.makeKeyAndOrderFront(nil)
-                        NSApp.activate(ignoringOtherApps: true)
-                    }
-                }
-            }) {
+            Button(action: showSettings) {
                 Image(systemName: "gearshape.fill")
                     .foregroundColor(.white.opacity(0.8))
                     .font(.system(size: 14 * uiScale))
@@ -165,6 +170,16 @@ struct ContentView: View {
         .padding(.horizontal, horizontalPadding * uiScale)
         .frame(height: headerHeight * uiScale)
         .background(Color.black.opacity(0.01))
+    }
+
+    private func showSettings() {
+        openWindow(id: "settings")
+        DispatchQueue.main.async {
+            if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" || $0.title == "設定" }) {
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
     }
     
     private func reconnectKeyboard() {

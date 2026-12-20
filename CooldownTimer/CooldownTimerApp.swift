@@ -4,7 +4,10 @@ import SwiftUI
 struct CooldownTimerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
-    @StateObject private var skillManager = SkillManager(backupURL: SkillManager.settingsBackupURL)
+    @StateObject private var skillManager = SkillManager(
+        backupURL: SkillManager.settingsBackupURL,
+        legacyBackupURL: SkillManager.settingsBackupURL.deletingLastPathComponent().appendingPathComponent("Settings.json")
+    )
     
     @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
     

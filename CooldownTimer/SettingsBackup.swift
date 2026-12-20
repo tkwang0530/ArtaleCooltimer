@@ -1,20 +1,68 @@
 import Foundation
 
+struct TimerProfile: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var skills: [Skill]
+
+    static func normalizedName(_ name: String) -> String {
+        String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+    }
+}
+
 struct SettingsBackup: Codable {
-    private static let version = 1
+    private static let version = 2
     static let scaleRange = 0.5...1.5
     static let volumeRange = 0.0...1.0
 
     private let formatVersion: Int
-    private(set) var skills: [Skill]
+    private(set) var profiles: [TimerProfile]
+    let activeProfileID: UUID
     let uiScale: Double
     let voiceVolume: Double
 
-    init(skills: [Skill], uiScale: Double, voiceVolume: Double) {
+    var timerCount: Int { profiles.reduce(0) { $0 + $1.skills.count } }
+    var isLegacy: Bool { formatVersion == 1 }
+
+    init(profiles: [TimerProfile], activeProfileID: UUID, uiScale: Double, voiceVolume: Double) {
         formatVersion = Self.version
-        self.skills = Self.resettingCountdowns(skills)
+        self.profiles = Self.resettingCountdowns(profiles)
+        self.activeProfileID = activeProfileID
         self.uiScale = uiScale
         self.voiceVolume = voiceVolume
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion, profiles, activeProfileID, uiScale, voiceVolume, skills
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        uiScale = try container.decode(Double.self, forKey: .uiScale)
+        voiceVolume = try container.decode(Double.self, forKey: .voiceVolume)
+        formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        switch formatVersion {
+        case 1:
+            let profile = TimerProfile(name: "匯入配置", skills: try container.decode([Skill].self, forKey: .skills))
+            profiles = [profile]
+            activeProfileID = profile.id
+        case Self.version:
+            profiles = try container.decode([TimerProfile].self, forKey: .profiles)
+            activeProfileID = try container.decode(UUID.self, forKey: .activeProfileID)
+        default:
+            throw BackupError.unsupportedVersion
+        }
+        try validate()
+        profiles = Self.resettingCountdowns(profiles)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.version, forKey: .formatVersion)
+        try container.encode(profiles, forKey: .profiles)
+        try container.encode(activeProfileID, forKey: .activeProfileID)
+        try container.encode(uiScale, forKey: .uiScale)
+        try container.encode(voiceVolume, forKey: .voiceVolume)
     }
 
     func encoded() throws -> Data {
@@ -25,27 +73,30 @@ struct SettingsBackup: Codable {
     }
 
     static func decode(_ data: Data) throws -> SettingsBackup {
-        var backup = try JSONDecoder().decode(Self.self, from: data)
-        try backup.validate()
-        backup.skills = resettingCountdowns(backup.skills)
-        return backup
+        try JSONDecoder().decode(Self.self, from: data)
     }
 
     private func validate() throws {
-        guard formatVersion == Self.version else { throw BackupError.unsupportedVersion }
         guard Self.scaleRange.contains(uiScale), Self.volumeRange.contains(voiceVolume),
-              Set(skills.map(\.id)).count == skills.count,
-              skills.allSatisfy({ $0.cooldown.isFinite && $0.cooldown >= 0 }) else {
+              Set(profiles.map(\.id)).count == profiles.count,
+              profiles.contains(where: { $0.id == activeProfileID }),
+              profiles.allSatisfy({ profile in
+                  !profile.name.isEmpty && profile.name == TimerProfile.normalizedName(profile.name) &&
+                  Set(profile.skills.map(\.id)).count == profile.skills.count &&
+                  profile.skills.allSatisfy { $0.cooldown.isFinite && $0.cooldown >= 0 }
+              }) else {
             throw BackupError.invalidSettings
         }
     }
 
-    private static func resettingCountdowns(_ skills: [Skill]) -> [Skill] {
-        skills.map {
-            var skill = $0
-            skill.remainingTime = 0
-            skill.isActive = false
-            return skill
+    private static func resettingCountdowns(_ profiles: [TimerProfile]) -> [TimerProfile] {
+        profiles.map { profile in
+            var copy = profile
+            for index in copy.skills.indices {
+                copy.skills[index].remainingTime = 0
+                copy.skills[index].isActive = false
+            }
+            return copy
         }
     }
 
@@ -55,7 +106,7 @@ struct SettingsBackup: Codable {
         var errorDescription: String? {
             switch self {
             case .unsupportedVersion: return "不支援這個備份版本。"
-            case .invalidSettings: return "備份內含無效的秒數、縮放、音量或重複的計時器 ID。"
+            case .invalidSettings: return "備份內含無效的配置、計時器、縮放或音量設定。"
             }
         }
     }

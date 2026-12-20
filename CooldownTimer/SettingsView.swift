@@ -26,6 +26,29 @@ struct SettingsView: View {
     @State private var pendingImport: PendingImport?
     @State private var confirmsImport = false
     @State private var backupNotice: BackupNotice?
+    @State private var profileEdit: ProfileEdit?
+    @State private var profileToDelete: TimerProfile?
+    @State private var confirmsProfileDeletion = false
+
+    private enum ProfileEdit: Identifiable {
+        case create, rename(TimerProfile), copy(TimerProfile)
+
+        var id: String { title }
+        var title: String {
+            switch self {
+            case .create: "新增配置"
+            case .rename: "重新命名"
+            case .copy: "複製配置"
+            }
+        }
+        var initialName: String {
+            switch self {
+            case .create: ""
+            case .rename(let profile): profile.name
+            case .copy(let profile): String(profile.name.prefix(21)) + " 副本"
+            }
+        }
+    }
 
     private struct PendingImport {
         let filename: String
@@ -41,6 +64,12 @@ struct SettingsView: View {
         VStack(spacing: 20) {
             Text("按鍵設定")
                 .font(.title)
+
+            if skillManager.needsStarterChoice {
+                starterControls
+            } else {
+                profileTabs
+            }
             
             List {
                 ForEach($skillManager.skills) { $skill in
@@ -124,6 +153,7 @@ struct SettingsView: View {
                     skillManager.move(from: source, to: destination)
                 }
             }
+            .id(skillManager.activeProfileID)
             
             Divider()
             
@@ -240,7 +270,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.green)
-                    .disabled(newSkillName.isEmpty || newSkillKey.isEmpty || newSkillKey == "..." || isRecordingKey)
+                    .disabled(skillManager.needsStarterChoice || newSkillName.isEmpty || newSkillKey.isEmpty || newSkillKey == "..." || isRecordingKey)
                 }
             }
             .padding()
@@ -256,12 +286,26 @@ struct SettingsView: View {
                 Button(action: exportBackup) {
                     Label("匯出設定…", systemImage: "square.and.arrow.up")
                 }
+                .disabled(skillManager.needsStarterChoice)
                 Spacer()
                 versionSection
             }
         }
         .padding()
         .frame(minWidth: 580, minHeight: 500)
+        .sheet(item: $profileEdit, onDismiss: {
+            skillManager.isEditingVoiceAlerts = false
+        }) { edit in
+            ProfileNameEditor(title: edit.title, initialName: edit.initialName) { name in
+                switch edit {
+                case .create: skillManager.createProfile(name: name)
+                case .rename(let profile): skillManager.renameProfile(profile.id, to: name)
+                case .copy(let profile):
+                    guard skillManager.activeProfileID == profile.id else { return }
+                    skillManager.createProfile(name: name, copyCurrent: true)
+                }
+            }
+        }
         .sheet(item: $voiceAlertSkill, onDismiss: {
             skillManager.isEditingVoiceAlerts = false
         }) { skill in
@@ -288,13 +332,17 @@ struct SettingsView: View {
         .alert("覆蓋目前設定？", isPresented: $confirmsImport, presenting: pendingImport) { incoming in
             Button("取消", role: .cancel) { pendingImport = nil }
             Button("覆蓋匯入", role: .destructive) {
-                uiScale = incoming.backup.uiScale
-                voiceVolume = incoming.backup.voiceVolume
                 skillManager.restoreSkills(from: incoming.backup)
                 pendingImport = nil
             }
         } message: { incoming in
-            Text("「\(incoming.filename)」包含 \(incoming.backup.skills.count) 個計時器，將取代目前的 \(skillManager.skills.count) 個計時器、語音音量和介面縮放。正在進行的倒數也會停止。")
+            Text("「\(incoming.filename)」包含 \(incoming.backup.profiles.count) 套配置、共 \(incoming.backup.timerCount) 個計時器，將取代目前所有配置、語音音量和介面縮放。正在進行的倒數也會停止。")
+        }
+        .alert("刪除配置？", isPresented: $confirmsProfileDeletion, presenting: profileToDelete) { profile in
+            Button("取消", role: .cancel) {}
+            Button("刪除", role: .destructive) { skillManager.deleteProfile(profile.id) }
+        } message: { profile in
+            Text("「\(profile.name)」和其中的計時器將被刪除。")
         }
         .alert(backupNotice?.title ?? "", isPresented: Binding(
             get: { backupNotice != nil },
@@ -322,9 +370,101 @@ struct SettingsView: View {
         }
         .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
         .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
+        .onChange(of: skillManager.activeProfileID) { _ in
+            stopRecordingKey()
+            newSkillName = ""
+            newSkillKey = ""
+            newSkillCD = ""
+            newSkillNote = ""
+            newSkillIcon = nil
+        }
         .onDisappear {
             inputMonitor.stopMonitoring()
         }
+    }
+
+    private var starterControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("建立第一套配置").font(.headline)
+            HStack {
+                Button("使用內建阿卡伊農") {
+                    if !skillManager.useStarterProfile() {
+                        backupNotice = BackupNotice(title: "無法載入阿卡伊農", message: "請改從空白開始，或匯入你的備份。")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("從空白開始") { skillManager.createProfile(name: "我的配置") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var profileTabs: some View {
+        HStack {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(skillManager.profiles) { profile in
+                            let active = profile.id == skillManager.activeProfileID
+                            Button { skillManager.selectProfile(profile.id) } label: {
+                                Text(profile.name)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 28)
+                                    .background(active ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.08),
+                                                in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(active ? [.isSelected] : [])
+                            .help(profile.name)
+                            .id(profile.id)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .onAppear {
+                    if let id = skillManager.activeProfileID { proxy.scrollTo(id) }
+                }
+                .onChange(of: skillManager.activeProfileID) { id in
+                    if let id { proxy.scrollTo(id) }
+                }
+            }
+            Button { openProfileEditor(.create) } label: {
+                Image(systemName: "plus").frame(width: 18)
+            }
+            .help("新增空白配置")
+            .accessibilityLabel("新增配置")
+            if let current = skillManager.profiles.first(where: { $0.id == skillManager.activeProfileID }) {
+                Menu {
+                    Button("重新命名…") { openProfileEditor(.rename(current)) }
+                    Button("複製這套…") { openProfileEditor(.copy(current)) }
+                    Button("刪除配置…", role: .destructive) {
+                        profileToDelete = current
+                        confirmsProfileDeletion = true
+                    }
+                    .disabled(skillManager.profiles.count == 1)
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 18)
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("配置選項")
+                .accessibilityLabel("配置選項")
+            }
+        }
+    }
+
+    private func openProfileEditor(_ edit: ProfileEdit) {
+        stopRecordingKey()
+        skillManager.isEditingVoiceAlerts = true
+        profileEdit = edit
+    }
+
+    private func stopRecordingKey() {
+        if isRecordingKey { newSkillKey = "" }
+        isRecordingKey = false
+        editingSkillId = nil
+        inputMonitor.stopMonitoring()
     }
     
     private func iconMenu(data: Data?, skillID: UUID?) -> some View {
@@ -463,7 +603,7 @@ struct SettingsView: View {
         openBackupPanel(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             do {
-                let backup = SettingsBackup(skills: skillManager.skills, uiScale: uiScale, voiceVolume: voiceVolume)
+                guard let backup = skillManager.makeBackup(uiScale: uiScale, voiceVolume: voiceVolume) else { return }
                 try backup.encoded().write(to: url, options: .atomic)
             } catch {
                 backupNotice = BackupNotice(title: "無法匯出設定", message: error.localizedDescription)
@@ -472,10 +612,7 @@ struct SettingsView: View {
     }
 
     private func openBackupPanel(_ panel: NSSavePanel, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        if isRecordingKey { newSkillKey = "" }
-        isRecordingKey = false
-        editingSkillId = nil
-        inputMonitor.stopMonitoring()
+        stopRecordingKey()
         if let window = NSApp.keyWindow {
             panel.beginSheetModal(for: window, completionHandler: completion)
         } else {
@@ -486,7 +623,7 @@ struct SettingsView: View {
     private func addSkill() {
         let cooldownString = newSkillCD.isEmpty ? "10" : newSkillCD
         
-        if let cd = Double(cooldownString), !newSkillName.isEmpty, !newSkillKey.isEmpty {
+        if let cd = Double(cooldownString), cd.isFinite, cd >= 0, !newSkillName.isEmpty, !newSkillKey.isEmpty {
             skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd, iconData: newSkillIcon, note: newSkillNote)
             newSkillName = ""
             newSkillKey = ""
@@ -495,6 +632,40 @@ struct SettingsView: View {
             newSkillIcon = nil
             isRecordingKey = false
         }
+    }
+}
+
+private struct ProfileNameEditor: View {
+    let title: String
+    let onSave: (String) -> Void
+    @State private var name: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, initialName: String, onSave: @escaping (String) -> Void) {
+        self.title = title
+        self.onSave = onSave
+        _name = State(initialValue: initialName)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            TextField("配置名稱", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: name) { name = String($0.prefix(24)) }
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("儲存") {
+                    onSave(name)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(TimerProfile.normalizedName(name).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 320)
     }
 }
 

@@ -8,15 +8,19 @@ class SkillManager: ObservableObject {
     static let uiScaleKey = "uiScale"
     static let settingsBackupURL = URL.applicationSupportDirectory
         .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Ming.CooldownTimer", isDirectory: true)
-        .appendingPathComponent("Settings.json")
+        .appendingPathComponent("Profiles.json")
 
     @Published var skills: [Skill] = []
+    @Published private(set) var profiles: [TimerProfile] = []
+    @Published private(set) var activeProfileID: UUID?
     @Published var isInputLocked = false
+    var needsStarterChoice: Bool { profiles.isEmpty }
     var isEditingVoiceAlerts = false
     private var timers: [UUID: Timer] = [:]
     private let defaults: UserDefaults
     private let resourceBundle: Bundle
     private let backupURL: URL?
+    private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -26,47 +30,48 @@ class SkillManager: ObservableObject {
             ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }()
     
-    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil) {
+    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil, legacyBackupURL: URL? = nil) {
         self.defaults = defaults
         self.resourceBundle = resourceBundle
         self.backupURL = backupURL
+        self.legacyBackupURL = legacyBackupURL
         loadSkills()
     }
     
-    private let saveKey = "SavedSkills_v1"
+    private let legacyKey = "SavedSkills_v1"
+    private let saveKey = "SavedProfiles_v2"
     
     func saveSkills() {
-        if let encoded = try? JSONEncoder().encode(skills) {
-            defaults.set(encoded, forKey: saveKey)
-            backUpSettings()
-        }
+        backUpSettings()
     }
 
     func backUpSettings() {
-        guard let backupURL else { return }
-        let backup = SettingsBackup(
-            skills: skills,
+        guard let backup = makeBackup(
             uiScale: defaults.object(forKey: Self.uiScaleKey) as? Double ?? 1,
             voiceVolume: defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
-        )
+        ) else { return }
         do {
+            let data = try backup.encoded()
+            defaults.set(data, forKey: saveKey)
+            guard let backupURL else { return }
             try FileManager.default.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try backup.encoded().write(to: backupURL, options: .atomic)
+            try data.write(to: backupURL, options: .atomic)
         } catch {
             NSLog("Could not back up timer settings: %@", error.localizedDescription)
         }
     }
+
+    func makeBackup(uiScale: Double, voiceVolume: Double) -> SettingsBackup? {
+        guard let activeProfileID else { return nil }
+        let snapshots = profiles.map { profile in
+            profile.id == activeProfileID ? TimerProfile(id: profile.id, name: profile.name, skills: skills) : profile
+        }
+        return SettingsBackup(profiles: snapshots, activeProfileID: activeProfileID, uiScale: uiScale, voiceVolume: voiceVolume)
+    }
     
     func loadSkills() {
-        if let data = defaults.data(forKey: saveKey),
-           let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
-            skills = decoded.map { skill in
-                var cleanSkill = skill
-                cleanSkill.isActive = false
-                cleanSkill.remainingTime = 0
-                return cleanSkill
-            }
-            backUpSettings()
+        if let data = defaults.data(forKey: saveKey), let backup = try? SettingsBackup.decode(data) {
+            loadSettings(backup, restoreGlobals: false)
             return
         }
         if let backupURL, let data = try? Data(contentsOf: backupURL),
@@ -75,40 +80,82 @@ class SkillManager: ObservableObject {
             saveSkills()
             return
         }
-        if defaults.object(forKey: saveKey) != nil ||
-            backupURL.map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
-            loadDefaultSkills()
+        if let data = defaults.data(forKey: legacyKey),
+           let decoded = try? JSONDecoder().decode([Skill].self, from: data) {
+            createProfile(name: "目前配置", initialSkills: decoded.map { skill in
+                var cleanSkill = skill
+                cleanSkill.isActive = false
+                cleanSkill.remainingTime = 0
+                return cleanSkill
+            })
             return
         }
-
-        if let url = resourceBundle.url(forResource: "ArkariumStarter", withExtension: "json"),
-           let data = try? Data(contentsOf: url),
+        if let legacyBackupURL, let data = try? Data(contentsOf: legacyBackupURL),
            let backup = try? SettingsBackup.decode(data) {
             loadSettings(backup)
-        } else {
-            loadDefaultSkills()
+            saveSkills()
+            return
         }
+    }
+
+    private func loadSettings(_ backup: SettingsBackup, restoreGlobals: Bool = true) {
+        profiles = backup.profiles
+        activeProfileID = backup.activeProfileID
+        skills = profiles.first { $0.id == activeProfileID }?.skills ?? []
+        if restoreGlobals {
+            defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
+            defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
+        }
+    }
+
+    @discardableResult
+    func useStarterProfile() -> Bool {
+        guard needsStarterChoice,
+              let url = resourceBundle.url(forResource: "ArkariumStarter", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let backup = try? SettingsBackup.decode(data),
+              let profile = backup.profiles.first else { return false }
+        createProfile(name: "阿卡伊農", initialSkills: profile.skills)
+        return true
+    }
+
+    func createProfile(name: String, copyCurrent: Bool = false) {
+        createProfile(name: name, initialSkills: copyCurrent ? skills.map { $0.duplicated() } : [])
+    }
+
+    private func createProfile(name: String, initialSkills: [Skill]) {
+        let name = TimerProfile.normalizedName(name)
+        guard !name.isEmpty else { return }
+        let profile = TimerProfile(name: name, skills: initialSkills)
+        profiles.append(profile)
+        selectProfile(profile.id)
+    }
+
+    func selectProfile(_ id: UUID) {
+        guard id != activeProfileID, let incoming = profiles.first(where: { $0.id == id }) else { return }
+        if let index = profiles.firstIndex(where: { $0.id == activeProfileID }) {
+            resetAllCooldowns()
+            profiles[index].skills = skills
+        }
+        activeProfileID = id
+        skills = incoming.skills
         saveSkills()
     }
 
-    private func loadSettings(_ backup: SettingsBackup) {
-        skills = backup.skills
-        defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
-        defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
+    func renameProfile(_ id: UUID, to name: String) {
+        let name = TimerProfile.normalizedName(name)
+        guard !name.isEmpty, let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].name = name
+        saveSkills()
     }
-    
-    func loadDefaultSkills() {
-        skills = [
-            Skill(name: "章魚", key: "Ctrl", cooldown: 10),
-            Skill(name: "海鷗", key: "A", cooldown: 5),
-            Skill(name: "鳥蛋", key: "F", cooldown: 30),
-            Skill(name: "楓祝", key: "Help", cooldown: 270),
-            Skill(name: "Buff機", key: "1", cooldown: 290),
-            Skill(name: "章魚燒", key: "PgUp", cooldown: 300),
-            Skill(name: "雪花", key: "PgUp", cooldown: 600),
-            Skill(name: "迴避藥丸", key: "PgDn", cooldown: 600),
-            Skill(name: "疼痛舒緩", key: "Del", cooldown: 1800),
-        ]
+
+    func deleteProfile(_ id: UUID) {
+        guard profiles.count > 1, let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        if activeProfileID == id {
+            selectProfile(profiles[index == 0 ? 1 : index - 1].id)
+        }
+        profiles.removeAll { $0.id == id }
+        saveSkills()
     }
     
     func triggerSkill(withKey key: String) {
@@ -246,7 +293,7 @@ class SkillManager: ObservableObject {
 
     func restoreSkills(from backup: SettingsBackup) {
         resetAllCooldowns()
-        skills = backup.skills
+        loadSettings(backup)
         saveSkills()
     }
     
