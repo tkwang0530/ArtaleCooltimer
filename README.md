@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.9.2 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.9.2/CooldownTimer-1.9.2-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.10.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.10.0/CooldownTimer-1.10.0-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.10.0
+
+- 設定頁新增配置分頁，可切換、新增、複製、重新命名與刪除。切換會停止舊配置的倒數，改名不會中斷倒數。
+- 升級保留原有計時器作為「目前配置」。全新安裝可選「使用內建阿卡伊農」或「從空白開始」。
+- 一份 JSON 可備份所有配置、分頁順序、使用中的配置、圖示、備註、語音與共用設定。新版支援匯入舊版的單配置 JSON；舊版不支援新版的多配置 JSON。
 
 #### v1.9.2
 
