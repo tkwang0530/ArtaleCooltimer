@@ -193,6 +193,60 @@ struct SkillRow: View {
     let skill: Skill
     let scale: Double
     let showsNotes: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    enum CountdownPhase {
+        case ready, counting, warning, critical
+
+        init(isActive: Bool, remaining: Double) {
+            if !isActive { self = .ready }
+            else if remaining > 0 && remaining <= 3.000001 { self = .critical }
+            else if remaining > 0 && remaining <= 5.000001 { self = .warning }
+            else { self = .counting }
+        }
+
+        var background: Color {
+            switch self {
+            case .ready: Color(red: 62.0 / 255, green: 71.0 / 255, blue: 65.0 / 255)
+            case .counting: Color(red: 0.31, green: 0.17, blue: 0.17)
+            case .warning, .critical: Color(red: 0.34, green: 0.23, blue: 0.14)
+            }
+        }
+
+        var border: Color {
+            switch self {
+            case .ready: Color(red: 0.38, green: 0.68, blue: 0.49)
+            case .counting: Color(red: 0.68, green: 0.30, blue: 0.30)
+            case .warning, .critical: Color(red: 1, green: 0.80, blue: 0.47)
+            }
+        }
+
+        var numberSize: CGFloat {
+            switch self {
+            case .warning: 23
+            case .critical: 27
+            default: 20
+            }
+        }
+
+        var numberColor: Color {
+            switch self {
+            case .warning: Color(red: 1, green: 0.95, blue: 0.83)
+            case .critical: .white
+            default: Color(red: 1, green: 0.62, blue: 0.28)
+            }
+        }
+    }
+
+    private var phase: CountdownPhase {
+        CountdownPhase(isActive: skill.isActive, remaining: skill.remainingTime)
+    }
+
+    private var secondsLabel: String {
+        String(format: "%.0f", ceil(skill.remainingTime - 0.000001))
+    }
+
+    private var tileShape: RoundedRectangle { RoundedRectangle(cornerRadius: 8 * scale) }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -219,24 +273,30 @@ struct SkillRow: View {
             }
         }
         .frame(width: Self.width * scale)
-        .background(
-            skill.isActive
-                ? Color(red: 0.31, green: 0.17, blue: 0.17)
-                : Color(red: 62.0 / 255, green: 71.0 / 255, blue: 65.0 / 255),
-            in: RoundedRectangle(cornerRadius: 8 * scale)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8 * scale)
-                .strokeBorder(
-                    skill.isActive ? Color(red: 0.68, green: 0.30, blue: 0.30) : Color(red: 0.38, green: 0.68, blue: 0.49),
-                    lineWidth: 1.25 * scale
-                )
-        )
+        .background(phase.background, in: tileShape)
+        .overlay {
+            if phase == .critical && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    let wave = (1 + cos(context.date.timeIntervalSinceReferenceDate * .pi / 1.05)) / 2
+                    criticalBorder(glow: 0.18 + 0.30 * wave)
+                }
+            } else if phase == .critical {
+                criticalBorder(glow: 0.28)
+            } else {
+                tileShape.strokeBorder(phase.border, lineWidth: (phase == .warning ? 1.65 : 1.25) * scale)
+            }
+        }
         .help(skill.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(skill.name)，\(skill.key)")
-        .accessibilityValue(skill.isActive ? "剩餘 \(skill.remainingTime, specifier: "%.0f") 秒" : "就緒")
+        .accessibilityValue(skill.isActive ? "剩餘 \(secondsLabel) 秒" : "就緒")
         .accessibilityHint(skill.displayNote)
+    }
+
+    private func criticalBorder(glow: Double) -> some View {
+        tileShape
+            .strokeBorder(phase.border, lineWidth: 1.85 * scale)
+            .shadow(color: phase.border.opacity(glow), radius: 3 * scale)
     }
 
     private var timerContent: some View {
@@ -266,20 +326,23 @@ struct SkillRow: View {
             }
             .frame(width: 64 * scale, height: 36 * scale)
             
-            ZStack {
-                if skill.isActive {
-                    Text(String(format: "%.0f", skill.remainingTime))
-                        .font(.system(size: 20 * scale, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(red: 1, green: 0.62, blue: 0.28))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                } else {
-                    Text("就緒")
-                        .font(.system(size: 12 * scale))
-                        .foregroundColor(Color(red: 0.82, green: 0.91, blue: 0.84))
+            // Keep the status slot fixed while allowing the larger glyphs to draw within the card.
+            Color.clear
+                .frame(width: 64 * scale, height: 24 * scale)
+                .overlay {
+                    if skill.isActive {
+                        Text(secondsLabel)
+                            .font(.system(size: phase.numberSize * scale, weight: .bold, design: .monospaced))
+                            .foregroundColor(phase.numberColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("就緒")
+                            .font(.system(size: 12 * scale))
+                            .foregroundColor(Color(red: 0.82, green: 0.91, blue: 0.84))
+                    }
                 }
-            }
-            .frame(width: 64 * scale, height: 24 * scale)
         }
     }
 }
