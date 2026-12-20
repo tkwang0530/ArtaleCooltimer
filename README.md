@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.9.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.9.1/CooldownTimer-1.9.1-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.9.2 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.9.2/CooldownTimer-1.9.2-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.9.2
+
+- 最後 5 秒改用琥珀色外框與背景，提亮並放大倒數數字。
+- 最後 3 秒外框微微呼吸，數字再放大一階。開啟 macOS「減少動態效果」時，保留亮框但不播放動畫。
+- 提醒跟隨介面縮放，不會改變卡片大小。倒數結束後恢復就緒樣式，循環項目則依下一輪秒數顯示。
 
 #### v1.9.1
 
