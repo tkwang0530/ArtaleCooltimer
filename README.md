@@ -8,13 +8,19 @@
 
 ### 下載
 
-[下載 CooldownTimer.zip](CooldownTimer.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.9.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.9.1/CooldownTimer-1.9.1-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
 
-#### v1.9.0
+#### v1.9.1
+
+- 移除 Sparkle，修正 v1.9.0 在 ad-hoc 簽章下無法啟動的問題。
+- 設定頁可手動檢查更新。自動檢查預設關閉，開啟後在啟動時和每隔 24 小時檢查 GitHub Releases。
+- 發現新版會詢問是否前往 GitHub 下載。不會自動安裝或替換 App，略過已知無法啟動的 v1.9.0。
+
+#### v1.9.0（請勿安裝）
 
 - 設定頁新增「檢查更新」與「自動檢查更新」。自動檢查預設關閉；找到新版時會先詢問，不會靜默安裝。
 - 安裝更新後由 Sparkle 重新開啟 App，並顯示一次此版本的更新內容。
@@ -105,14 +111,14 @@
 ### 發布 App 更新
 
 1. 提高行銷版號和 build number，並更新 `CooldownTimer/WhatsNew.txt`。此檔是升級後首次開啟時顯示的文字。
-2. 使用打包腳本產出帶版號的 ZIP 和 DMG。用 [Sparkle 2.11 工具](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) 執行 `bash scripts/generate-update-feed.sh /path/to/Sparkle/bin dist/CooldownTimer-1.9.0-macOS-universal.zip`（換成要發行的版號）。
-3. 將 ZIP 與 DMG 上傳至同版號的 GitHub Release，例如 `v1.9.0`。確認 ZIP 可公開下載後，才提交及推送產生的 `updates/appcast.xml` 至 `main`。
+2. 使用打包腳本產出帶版號的 ZIP 和 DMG。解壓 ZIP 實際開啟 App，確認能啟動並能手動檢查更新。
+3. 將 ZIP 與 DMG 上傳至同版號的公開 GitHub Release，例如 `v1.9.1`。檢查功能只列出包含帶版號 universal ZIP 或 DMG 的正式發行。
 
-打包後不要再修改 ZIP 或簽好的 appcast。簽章私鑰由發布者的 macOS 鑰匙圈保管（Sparkle 帳號名 `ArtaleCooltimer`），勿上傳至 Git。沒有內建更新器的舊版需要手動安裝一次。
+新版本不需要 Sparkle 清單。下載後手動關閉並替換舊 App，不要刪除偏好資料；替換後重新開啟即可。
 
 ### 一鍵打包
 
-需要安裝完整 Xcode。執行：
+需要安裝完整 Xcode。
 
 ```sh
 ./scripts/package-macos.sh
@@ -125,7 +131,7 @@
 - `dist/CooldownTimer-<版本>-macOS-universal.dmg`
 - `CooldownTimer.zip`（保留給上方下載連結使用）
 
-預設使用 ad-hoc 簽章，適合本機或可信來源分享。若要讓網路下載後完全不被 Gatekeeper 擋下，需要使用 Apple Developer ID 簽章並 notarize。
+預設使用 ad-hoc 簽章。對外發行可使用 Developer ID Application 憑證及 Apple notarization。
 
 ### 版本號管理
 

@@ -1,4 +1,3 @@
-import Sparkle
 import SwiftUI
 
 @main
@@ -25,6 +24,7 @@ struct CooldownTimerApp: App {
     }
 }
 
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     let updates = AppUpdates()
     var statusItem: NSStatusItem?
@@ -34,11 +34,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         
         setupStatusBar()
-        updates.start()
 
         DispatchQueue.main.async {
             self.attachMainWindowIfNeeded()
             self.showWhatsNew()
+            self.updates.start()
         }
     }
 

@@ -7,7 +7,8 @@ class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
     static let uiScaleKey = "uiScale"
     static let settingsBackupURL = URL.applicationSupportDirectory
-        .appendingPathComponent("Ming.CooldownTimer/Settings.json")
+        .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Ming.CooldownTimer", isDirectory: true)
+        .appendingPathComponent("Settings.json")
 
     @Published var skills: [Skill] = []
     @Published var isInputLocked = false
