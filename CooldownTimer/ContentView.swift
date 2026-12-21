@@ -5,6 +5,9 @@ struct ContentView: View {
     
     @StateObject private var keyMonitor = KeyMonitor()
     @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
+    @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
+    @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
+    @State private var foregroundBundle: String?
     
     @Environment(\.openWindow) var openWindow
 
@@ -50,11 +53,16 @@ struct ContentView: View {
                 .strokeBorder(Color.white.opacity(0.1), lineWidth: uiScale)
         )
         .onAppear {
+            foregroundBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             keyMonitor.startMonitoring(automaticallyReconnect: true)
             updateWindowSize()
         }
         .onChange(of: keyMonitor.lastKeyEvent) { newKeyEvent in
-            skillManager.triggerSkill(withKey: newKeyEvent.key)
+            skillManager.triggerSkill(withKey: newKeyEvent.key,
+                                      foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
+            foregroundBundle = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
         }
         .onChange(of: skillManager.skills.count) { _ in
             updateWindowSize()
@@ -68,6 +76,17 @@ struct ContentView: View {
         .onChange(of: showsNotes) { _ in
             updateWindowSize()
         }
+    }
+
+    private var pausesOutsideGame: Bool {
+        !SkillManager.allowsShortcut(foregroundOnly: foregroundOnly, gameBundle: gameBundle, foregroundBundle: foregroundBundle)
+    }
+
+    private var keyboardStatus: String {
+        if !keyMonitor.isMonitoring { return "監聽已停止：點擊重試" }
+        if skillManager.isInputLocked { return "已手動鎖定快捷鍵" }
+        if pausesOutsideGame { return "遊戲不在前景：已暫停快捷鍵" }
+        return "監聽中：點擊重新連線"
     }
     
     private func updateWindowSize() {
@@ -144,14 +163,15 @@ struct ContentView: View {
             } else {
                 Button(action: reconnectKeyboard) {
                     Circle()
-                        .fill(keyMonitor.isMonitoring ? Color.green : Color.gray)
+                        .fill(!keyMonitor.isMonitoring ? Color.gray : (pausesOutsideGame || skillManager.isInputLocked ? Color.orange : Color.green))
                         .frame(width: 8 * uiScale, height: 8 * uiScale)
                         .padding(3 * uiScale)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(keyMonitor.isMonitoring ? "監聽中：點擊重新連線" : "監聽已停止：點擊重試")
+                .help(keyboardStatus)
                 .accessibilityLabel("重新連線鍵盤監聽")
+                .accessibilityValue(keyboardStatus)
             }
             
             Button(action: showSettings) {

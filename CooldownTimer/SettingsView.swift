@@ -7,6 +7,15 @@ struct SettingsView: View {
     @EnvironmentObject private var updates: AppUpdates
     @Binding var uiScale: Double
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
+    @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
+    @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
+    @AppStorage(SkillManager.gameNameKey) private var gameName = ""
+    @State private var runningGames: [GameOption] = []
+
+    private struct GameOption: Identifiable {
+        let id: String
+        let name: String
+    }
     
     @StateObject private var inputMonitor = KeyMonitor()
     @Environment(\.dismiss) var dismiss
@@ -136,6 +145,19 @@ struct SettingsView: View {
                         Text("秒")
                             .foregroundColor(.secondary)
 
+                        Button {
+                            skillManager.testCountdown(id: skill.id)
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11))
+                                .frame(width: 23, height: 23)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(skill.isAwaitingShortcut)
+                        .help(skill.isAwaitingShortcut ? "按原快捷鍵確認提醒" : "試跑此計時器")
+                        .accessibilityLabel("試跑\(skill.name)")
+
                         voiceControls(for: $skill)
                         
                         endModeButton(.reminder, symbol: "bell", label: "到期提醒", skill: $skill)
@@ -164,6 +186,33 @@ struct SettingsView: View {
             .id(skillManager.activeProfileID)
             
             Divider()
+
+            HStack {
+                Toggle("只在遊戲前景觸發", isOn: $foregroundOnly)
+                    .disabled(gameBundle.isEmpty)
+                Spacer()
+                Menu {
+                    ForEach(runningGames) { game in
+                        Button(game.name) {
+                            gameBundle = game.id
+                            gameName = game.name
+                        }
+                    }
+                    if runningGames.isEmpty {
+                        Text("沒有其他正在執行的 App")
+                    }
+                } label: {
+                    Label(gameBundle.isEmpty ? "選擇遊戲 App" : (gameName.isEmpty ? gameBundle : gameName),
+                          systemImage: "gamecontroller")
+                        .lineLimit(1)
+                }
+                .fixedSize()
+                .help("從正在執行的 App 選擇遊戲")
+            }
+            .onAppear(perform: refreshRunningGames)
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
+                refreshRunningGames()
+            }
             
             HStack {
                 Toggle("自動檢查更新", isOn: Binding(
@@ -315,6 +364,16 @@ struct SettingsView: View {
         .onDisappear {
             inputMonitor.stopMonitoring()
         }
+    }
+
+    private func refreshRunningGames() {
+        var seen: Set<String> = []
+        runningGames = NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, !app.isTerminated,
+                  let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
+                  let name = app.localizedName, seen.insert(id).inserted else { return nil }
+            return GameOption(id: id, name: name)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var starterControls: some View {
@@ -585,6 +644,7 @@ struct TimerIconGuide: View {
             Divider()
 
             group("管理") {
+                item("play.fill", "試跑", "直接啟動此列倒數，不必切回遊戲。")
                 item("trash", "刪除", "移除此計時器。", tint: .red)
             }
         }

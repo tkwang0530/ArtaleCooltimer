@@ -6,6 +6,9 @@ import AVFoundation
 class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
     static let uiScaleKey = "uiScale"
+    static let foregroundOnlyKey = "foregroundOnlyShortcuts"
+    static let gameBundleKey = "shortcutGameBundleIdentifier"
+    static let gameNameKey = "shortcutGameName"
     static let settingsBackupURL = URL.applicationSupportDirectory
         .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Ming.CooldownTimer", isDirectory: true)
         .appendingPathComponent("Profiles.json")
@@ -158,30 +161,38 @@ class SkillManager: ObservableObject {
         saveSkills()
     }
     
-    func triggerSkill(withKey key: String) {
-        guard !isInputLocked, !isEditingVoiceAlerts else { return }
+    static func allowsShortcut(foregroundOnly: Bool, gameBundle: String, foregroundBundle: String?) -> Bool {
+        !foregroundOnly || (!gameBundle.isEmpty && gameBundle == foregroundBundle)
+    }
+
+    func triggerSkill(withKey key: String, foregroundBundle: String? = nil) {
+        guard !isInputLocked, !isEditingVoiceAlerts,
+              Self.allowsShortcut(foregroundOnly: defaults.bool(forKey: Self.foregroundOnlyKey),
+                                  gameBundle: defaults.string(forKey: Self.gameBundleKey) ?? "",
+                                  foregroundBundle: foregroundBundle) else { return }
         
         let requestedKey = canonicalKey(key)
         let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
         
-        if indices.isEmpty { return }
-        
         for index in indices {
-            let id = skills[index].id
-            
-            if let existingTimer = timers[id] {
-                existingTimer.invalidate()
-            }
-            
-            skills[index].isAwaitingShortcut = false
-            skills[index].isActive = true
-            skills[index].remainingTime = skills[index].cooldown
-            announceCycleStart(for: skills[index])
-            
-            let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                self?.updateSkillTimer(id: id)
-            }
-            timers[id] = timer
+            startCountdown(at: index)
+        }
+    }
+
+    func testCountdown(id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id && !$0.isAwaitingShortcut }) else { return }
+        startCountdown(at: index)
+    }
+
+    private func startCountdown(at index: Int) {
+        let id = skills[index].id
+        timers[id]?.invalidate()
+        skills[index].isAwaitingShortcut = false
+        skills[index].isActive = true
+        skills[index].remainingTime = skills[index].cooldown
+        announceCycleStart(for: skills[index])
+        timers[id] = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.updateSkillTimer(id: id)
         }
     }
     
