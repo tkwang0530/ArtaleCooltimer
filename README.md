@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.12.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.12.0/CooldownTimer-1.12.0-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.13.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.13.0/CooldownTimer-1.13.0-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.13.0
+
+- 開啟語音提示的計時器，預設在最後 3、2、1 秒各播放一聲「柔和短嗶」。
+- 設定頁可調整最後幾秒播放（0～10 秒，0 為關閉），並在五種音色間切換或試聽。
+- 短嗶與語音文案可同時播放；重疊時自動壓低短嗶，不改變語音音量。
 
 #### v1.12.0
 
@@ -137,7 +143,9 @@
 
 1. 提高行銷版號和 build number，並更新 `CooldownTimer/WhatsNew.txt`。此檔是升級後首次開啟時顯示的文字。
 2. 使用打包腳本產出帶版號的 ZIP 和 DMG。解壓 ZIP 實際開啟 App，確認能啟動並能手動檢查更新。
-3. 將 ZIP 與 DMG 上傳至同版號的公開 GitHub Release，例如 `v1.9.1`。檢查功能只列出包含帶版號 universal ZIP 或 DMG 的正式發行。
+3. 每版準備一段無聲 Demo GIF 和一張新手宣傳圖 PNG。GIF 示範這版的主要改動；宣傳圖介紹工具用途，並圖解本版重點。檔名分別為 `CooldownTimer-<版本>-demo.gif` 和 `CooldownTimer-<版本>-feature-guide.png`。
+4. 將 ZIP、DMG 和兩份宣傳素材上傳至同版號的 GitHub Release。依序在 Release 內文頂部嵌入 GIF 和 PNG，下面保留更新內容。不要只把素材放在附件清單。
+5. 發布後開啟該版本的 Release 頁面，確認 GIF 可播放、PNG 可見，且 ZIP 和 DMG 可下載。檢查更新功能只列出含帶版號 universal ZIP 或 DMG 的正式發行。
 
 新版本不需要 Sparkle 清單。下載後手動關閉並替換舊 App，不要刪除偏好資料；替換後重新開啟即可。
 
