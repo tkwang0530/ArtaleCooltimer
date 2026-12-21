@@ -27,6 +27,11 @@ struct GitHubReleases {
         let page: URL
     }
 
+    struct RateLimit: Error {
+        let retryAt: Date
+        let isEstimated: Bool
+    }
+
     private struct Release: Decodable {
         struct Asset: Decodable {
             let name: String
@@ -39,6 +44,7 @@ struct GitHubReleases {
     }
 
     private static let repository = "tkwang0530/ArtaleCooltimer"
+    static let downloadPage = URL(string: "https://github.com/\(repository)/releases/latest")!
     private let session: URLSession
 
     init(session: URLSession = .shared) {
@@ -50,8 +56,41 @@ struct GitHubReleases {
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if let limit = Self.rateLimit(in: http, data: data) { throw limit }
+        guard http.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try Self.newest(in: data, after: current)
+    }
+
+    static func rateLimit(in response: HTTPURLResponse, data: Data, now: Date = Date()) -> RateLimit? {
+        guard response.statusCode == 403 || response.statusCode == 429 else { return nil }
+        let primaryLimit = response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
+        let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
+        struct ErrorBody: Decodable { let message: String }
+        let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.message.lowercased() ?? ""
+        guard primaryLimit || response.statusCode == 429 || retryAfter != nil ||
+              message.contains("rate limit") || message.contains("abuse detection") else { return nil }
+
+        let dateFormat = DateFormatter()
+        dateFormat.locale = Locale(identifier: "en_US_POSIX")
+        dateFormat.timeZone = TimeZone(secondsFromGMT: 0)
+        dateFormat.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss zzz"
+        var deadlines: [Date] = []
+        if let retryAfter {
+            if let seconds = Int(retryAfter), seconds >= 0 {
+                deadlines.append(now.addingTimeInterval(TimeInterval(seconds)))
+            } else if let date = dateFormat.date(from: retryAfter) {
+                deadlines.append(date)
+            }
+        }
+        if primaryLimit, let value = response.value(forHTTPHeaderField: "X-RateLimit-Reset"),
+           let seconds = Int(value), seconds > 0 {
+            deadlines.append(Date(timeIntervalSince1970: TimeInterval(seconds)))
+        }
+        if let deadline = deadlines.max(), deadline > now {
+            return RateLimit(retryAt: deadline, isEstimated: false)
+        }
+        return RateLimit(retryAt: now.addingTimeInterval(60), isEstimated: true)
     }
 
     static func newest(in data: Data, after current: ReleaseVersion) throws -> Update? {
