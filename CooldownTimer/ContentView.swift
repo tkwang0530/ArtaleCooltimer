@@ -9,12 +9,13 @@ struct ContentView: View {
     @Environment(\.openWindow) var openWindow
 
     private let headerHeight: CGFloat = 32
-    private let listBottomPadding: CGFloat = 10
-    private let tileSpacing: CGFloat = 8
+    private let listBottomPadding: CGFloat = 12
+    private let listTopPadding: CGFloat = 11
+    private let tileSpacing: CGFloat = 16
     private let horizontalPadding: CGFloat = 10
 
     private var windowHeight: CGFloat {
-        (headerHeight + SkillRow.height + (showsNotes ? SkillRow.noteRowHeight : 0) + listBottomPadding) * uiScale
+        (headerHeight + SkillRow.height + (showsNotes ? SkillRow.noteRowHeight : 0) + listTopPadding + listBottomPadding) * uiScale
     }
 
     private var showsNotes: Bool {
@@ -194,6 +195,7 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, horizontalPadding * uiScale)
+            .padding(.top, listTopPadding * uiScale)
             .padding(.bottom, listBottomPadding * uiScale)
         }
     }
@@ -262,6 +264,11 @@ struct SkillRow: View {
     }
 
     private var tileShape: RoundedRectangle { RoundedRectangle(cornerRadius: 8 * scale) }
+    private var reminderInk: Color { Color(red: 1, green: 0.93, blue: 0.74) }
+    private var reminderBackground: Color { Color(red: 0.26, green: 0.17, blue: 0.08) }
+    private var noteFill: Color { Color(red: 1, green: 0.81, blue: 0.51) }
+    private var reminderStroke: Color { Color(red: 1, green: 0.92, blue: 0.70) }
+    private var rippleColor: Color { Color(red: 1, green: 0.67, blue: 0.24) }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -279,7 +286,7 @@ struct SkillRow: View {
                             .padding(.horizontal, 3 * scale)
                             .frame(width: 66 * scale, height: 20 * scale)
                             .background(
-                                Color(red: 1, green: 0.81, blue: 0.51),
+                                noteFill,
                                 in: RoundedRectangle(cornerRadius: 4 * scale)
                             )
                     }
@@ -288,9 +295,21 @@ struct SkillRow: View {
             }
         }
         .frame(width: Self.width * scale)
-        .background(phase.background, in: tileShape)
+        .background(skill.isAwaitingShortcut ? reminderBackground : phase.background, in: tileShape)
         .overlay {
-            if phase == .critical && !reduceMotion {
+            if skill.isAwaitingShortcut {
+                tileShape.strokeBorder(reminderStroke, lineWidth: 2.5 * scale)
+                if !reduceMotion {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let cycle = context.date.timeIntervalSinceReferenceDate / 1.65
+                        ripple(progress: cycle - floor(cycle))
+                        let offset = cycle + 0.5
+                        ripple(progress: offset - floor(offset))
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            } else if phase == .critical && !reduceMotion {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                     let wave = (1 + cos(context.date.timeIntervalSinceReferenceDate * .pi / 1.05)) / 2
                     criticalBorder(glow: 0.18 + 0.30 * wave)
@@ -301,11 +320,21 @@ struct SkillRow: View {
                 tileShape.strokeBorder(phase.border, lineWidth: (phase == .warning ? 1.65 : 1.25) * scale)
             }
         }
-        .help(skill.name)
+        .help(skill.isAwaitingShortcut ? "\(skill.name)：按 \(skill.key) 重新倒數" : skill.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(skill.name)，\(skill.key)")
-        .accessibilityValue(skill.isActive ? "剩餘 \(secondsLabel) 秒" : "就緒")
+        .accessibilityValue(skill.isAwaitingShortcut ? "有待確認的提醒，按 \(skill.key) 重新倒數" :
+                            skill.isActive ? "剩餘 \(secondsLabel) 秒" : "就緒")
         .accessibilityHint(skill.displayNote)
+    }
+
+    private func ripple(progress: Double) -> some View {
+        let distance = (1.5 + 6.5 * progress) * scale
+        let ring = RoundedRectangle(cornerRadius: 8 * scale + distance).inset(by: -distance)
+        return ring
+            .stroke(rippleColor, lineWidth: 2.8 * scale)
+            .overlay { ring.stroke(reminderStroke, lineWidth: 1.2 * scale) }
+            .opacity(pow(1 - progress, 0.8))
     }
 
     private func criticalBorder(glow: Double) -> some View {
@@ -333,7 +362,7 @@ struct SkillRow: View {
                 } else {
                     Text(skill.name)
                         .font(.system(size: 14 * scale, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(skill.isAwaitingShortcut ? reminderInk : .white)
                         .lineLimit(2)
                         .minimumScaleFactor(0.65)
                         .multilineTextAlignment(.center)
@@ -352,6 +381,11 @@ struct SkillRow: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if skill.isAwaitingShortcut {
+                        Image(systemName: "bell")
+                            .font(.system(size: 19 * scale, weight: .semibold))
+                            .foregroundColor(reminderInk)
+                            .accessibilityHidden(true)
                     } else {
                         Text("就緒")
                             .font(.system(size: 12 * scale))

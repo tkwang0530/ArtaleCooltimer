@@ -173,6 +173,7 @@ class SkillManager: ObservableObject {
                 existingTimer.invalidate()
             }
             
+            skills[index].isAwaitingShortcut = false
             skills[index].isActive = true
             skills[index].remainingTime = skills[index].cooldown
             announceCycleStart(for: skills[index])
@@ -207,6 +208,7 @@ class SkillManager: ObservableObject {
             
             skills[index].isActive = false
             skills[index].remainingTime = 0
+            skills[index].isAwaitingShortcut = skill.expirationReminderEnabled
             timers[id]?.invalidate()
             timers.removeValue(forKey: id)
         }
@@ -256,11 +258,9 @@ class SkillManager: ObservableObject {
         saveSkills()
     }
     
-    func addSkill(name: String, key: String, cooldown: Double, iconData: Data? = nil, note: String = "") {
-        var newSkill = Skill(name: name, key: key, cooldown: cooldown)
-        newSkill.iconData = iconData
-        newSkill.note = Skill.limitedNote(note)
-        skills.append(newSkill)
+    func addSkill(_ skill: Skill) {
+        guard activeProfileID != nil else { return }
+        skills.append(skill)
         saveSkills()
     }
 
@@ -288,6 +288,7 @@ class SkillManager: ObservableObject {
         for index in skills.indices {
             skills[index].isActive = false
             skills[index].remainingTime = 0
+            skills[index].isAwaitingShortcut = false
         }
     }
 

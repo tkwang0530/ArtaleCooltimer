@@ -11,14 +11,10 @@ struct SettingsView: View {
     @StateObject private var inputMonitor = KeyMonitor()
     @Environment(\.dismiss) var dismiss
     
-    @State private var newSkillName = ""
-    @State private var newSkillKey = ""
-    @State private var newSkillCD = ""
-    @State private var newSkillNote = ""
-    @State private var isRecordingKey = false
+    @State private var showsNewSkill = false
+    @State private var showsIconGuide = false
     
     @State private var editingSkillId: UUID? = nil
-    @State private var newSkillIcon: Data?
     @State private var iconTarget: UUID?
     @State private var isChoosingIcon = false
     @State private var showsIconError = false
@@ -62,8 +58,28 @@ struct SettingsView: View {
     
     var body: some View {
         VStack(spacing: 20) {
-            Text("按鍵設定")
-                .font(.title)
+            VStack(spacing: 10) {
+                HStack {
+                    Text("按鍵設定").font(.title)
+                    Spacer()
+                    Button {
+                        showsIconGuide.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Label("圖示說明", systemImage: "questionmark.circle")
+                            Image(systemName: showsIconGuide ? "chevron.up" : "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityValue(showsIconGuide ? "已展開" : "已收合")
+                }
+
+                if showsIconGuide {
+                    TimerIconGuide()
+                }
+            }
 
             if skillManager.needsStarterChoice {
                 starterControls
@@ -94,7 +110,6 @@ struct SettingsView: View {
                         
                         Button(action: {
                             editingSkillId = skill.id
-                            isRecordingKey = false
                             inputMonitor.startMonitoring()
                         }) {
                             Text(editingSkillId == skill.id ? "..." : skill.key)
@@ -123,17 +138,8 @@ struct SettingsView: View {
 
                         voiceControls(for: $skill)
                         
-                        Button(action: {
-                            skill.repeatsWhenFinished.toggle()
-                            skillManager.save()
-                        }) {
-                            Image(systemName: skill.repeatsWhenFinished ? "repeat.circle.fill" : "repeat.circle")
-                                .foregroundColor(skill.repeatsWhenFinished ? .green : .gray)
-                                .frame(width: 20)
-                        }
-                        .buttonStyle(.plain)
-                        .help(skill.repeatsWhenFinished ? "歸零後會重新倒數" : "歸零後停止")
-                        .padding(.leading, 8)
+                        endModeButton(.reminder, symbol: "bell", label: "到期提醒", skill: $skill)
+                        endModeButton(.repeatCountdown, symbol: "repeat", label: "循環", skill: $skill)
                         
                         Button(action: {
                             if let index = skillManager.skills.firstIndex(where: { $0.id == skill.id }) {
@@ -144,6 +150,8 @@ struct SettingsView: View {
                         }
                         .foregroundColor(.red)
                         .buttonStyle(.plain)
+                        .help("刪除此計時器")
+                        .accessibilityLabel("刪除\(skill.name)")
                         .padding(.leading, 8)
                     }
                     .padding(.vertical, 2)
@@ -201,81 +209,14 @@ struct SettingsView: View {
             
             Divider()
             
-            VStack(alignment: .leading, spacing: 15) {
-                Text("新增按鍵").font(.headline)
-                
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading) {
-                        Text("圖示")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        iconMenu(data: newSkillIcon, skillID: nil)
-                    }
-
-                    VStack(alignment: .leading) {
-                        Text("名稱")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("例如: 章魚", text: $newSkillName)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 100)
-                    }
-                    
-                    VStack(alignment: .leading) {
-                        Text("按鍵")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Button(action: {
-                            isRecordingKey = true
-                            newSkillKey = "..."
-                            inputMonitor.startMonitoring()
-                        }) {
-                            HStack {
-                                if isRecordingKey {
-                                    Image(systemName: "record.circle.fill")
-                                        .foregroundColor(.red)
-                                        .animateForever()
-                                }
-                                Text(newSkillKey.isEmpty ? "點擊設定" : newSkillKey)
-                                    .fontWeight(.bold)
-                            }
-                            .frame(width: 90, height: 21)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(isRecordingKey ? .red : .blue)
-                    }
-                    
-                    VStack(alignment: .leading) {
-                        Text("CD (秒)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("10", text: $newSkillCD)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 60)
-                    }
-                    
-                    VStack(alignment: .leading) {
-                        Text("備註")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        noteField(text: $newSkillNote)
-                    }
-
-                    Button(action: {
-                        addSkill()
-                    }) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title2)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.green)
-                    .disabled(skillManager.needsStarterChoice || newSkillName.isEmpty || newSkillKey.isEmpty || newSkillKey == "..." || isRecordingKey)
-                }
+            Button {
+                stopRecordingKey()
+                skillManager.isEditingVoiceAlerts = true
+                showsNewSkill = true
+            } label: {
+                Label("新增計時器", systemImage: "plus")
             }
-            .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(10)
+            .disabled(skillManager.needsStarterChoice)
             
             Divider()
             
@@ -293,6 +234,11 @@ struct SettingsView: View {
         }
         .padding()
         .frame(minWidth: 580, minHeight: 500)
+        .sheet(isPresented: $showsNewSkill, onDismiss: {
+            skillManager.isEditingVoiceAlerts = false
+        }) {
+            NewSkillEditor { skillManager.addSkill($0) }
+        }
         .sheet(item: $profileEdit, onDismiss: {
             skillManager.isEditingVoiceAlerts = false
         }) { edit in
@@ -317,8 +263,6 @@ struct SettingsView: View {
                 let data = try SkillIconImport.thumbnailData(from: result.get())
                 if let iconTarget {
                     skillManager.setIcon(data, for: iconTarget)
-                } else {
-                    newSkillIcon = data
                 }
             } catch {
                 showsIconError = true
@@ -362,21 +306,11 @@ struct SettingsView: View {
                 editingSkillId = nil
                 inputMonitor.stopMonitoring()
             }
-            else if isRecordingKey {
-                newSkillKey = event.key
-                isRecordingKey = false
-                inputMonitor.stopMonitoring()
-            }
         }
         .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
         .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
         .onChange(of: skillManager.activeProfileID) { _ in
             stopRecordingKey()
-            newSkillName = ""
-            newSkillKey = ""
-            newSkillCD = ""
-            newSkillNote = ""
-            newSkillIcon = nil
         }
         .onDisappear {
             inputMonitor.stopMonitoring()
@@ -461,8 +395,6 @@ struct SettingsView: View {
     }
 
     private func stopRecordingKey() {
-        if isRecordingKey { newSkillKey = "" }
-        isRecordingKey = false
         editingSkillId = nil
         inputMonitor.stopMonitoring()
     }
@@ -480,8 +412,6 @@ struct SettingsView: View {
                 Button("移除圖示", role: .destructive) {
                     if let skillID {
                         skillManager.setIcon(nil, for: skillID)
-                    } else {
-                        newSkillIcon = nil
                     }
                 }
             }
@@ -535,10 +465,7 @@ struct SettingsView: View {
                 .accessibilityHidden(true)
 
             Button {
-                if isRecordingKey { newSkillKey = "" }
-                isRecordingKey = false
-                editingSkillId = nil
-                inputMonitor.stopMonitoring()
+                stopRecordingKey()
                 skillManager.isEditingVoiceAlerts = true
                 voiceAlertSkill = skill.wrappedValue
             } label: {
@@ -620,17 +547,199 @@ struct SettingsView: View {
         }
     }
     
-    private func addSkill() {
-        let cooldownString = newSkillCD.isEmpty ? "10" : newSkillCD
-        
-        if let cd = Double(cooldownString), cd.isFinite, cd >= 0, !newSkillName.isEmpty, !newSkillKey.isEmpty {
-            skillManager.addSkill(name: newSkillName, key: newSkillKey, cooldown: cd, iconData: newSkillIcon, note: newSkillNote)
-            newSkillName = ""
-            newSkillKey = ""
-            newSkillCD = ""
-            newSkillNote = ""
-            newSkillIcon = nil
-            isRecordingKey = false
+    private func endModeButton(_ mode: Skill.EndMode, symbol: String, label: String, skill: Binding<Skill>) -> some View {
+        let enabled = skill.wrappedValue.endMode == mode
+        let help = enabled && mode == .reminder ? "到期提醒已開啟：按原快捷鍵重新倒數" : label
+        return Button {
+            skill.wrappedValue.endMode = enabled ? .ready : mode
+            skillManager.save()
+        } label: {
+            Image(systemName: symbol)
+                .foregroundStyle(enabled ? Color.orange : Color.secondary)
+                .frame(width: 23, height: 23)
+                .background(enabled ? Color.orange.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
+        .accessibilityValue(enabled ? "已開啟" : "已關閉")
+    }
+}
+
+struct TimerIconGuide: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            group("語音提示") {
+                item("speaker.wave.2.fill", "語音", "開關語音播報。", tint: .blue)
+                item("gearshape", "語音設定", "調整播報秒數和文案。")
+            }
+
+            Divider()
+
+            group("倒數歸零") {
+                item("bell", "到期提醒", "提醒會保留，按原快捷鍵才會重開倒數。", tint: .orange)
+                item("repeat", "循環", "歸零後自動重跑，與到期提醒只能擇一。", tint: .orange)
+            }
+
+            Divider()
+
+            group("管理") {
+                item("trash", "刪除", "移除此計時器。", tint: .red)
+            }
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.1)) }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func item(_ symbol: String, _ title: String, _ detail: String, tint: Color = .secondary) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(tint)
+                .frame(width: 17, height: 17)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct NewSkillEditor: View {
+    let onAdd: (Skill) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var monitor = KeyMonitor()
+    @State private var name = ""
+    @State private var key = ""
+    @State private var cooldown = "10"
+    @State private var note = ""
+    @State private var iconData: Data?
+    @State private var endMode = Skill.EndMode.ready
+    @State private var recordsKey = false
+    @State private var choosesIcon = false
+    @State private var showsIconError = false
+    @FocusState private var focusesName: Bool
+
+    private var draft: Skill? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !key.isEmpty, !recordsKey,
+              let seconds = Double(cooldown), seconds.isFinite, seconds >= 0 else { return nil }
+        var skill = Skill(name: name, key: key, cooldown: seconds)
+        skill.note = Skill.limitedNote(note)
+        skill.iconData = iconData
+        skill.endMode = endMode
+        return skill
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("新增計時器").font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
+                GridRow {
+                    Text("名稱")
+                    TextField("例如：神聖祈禱", text: $name)
+                        .focused($focusesName)
+                }
+                GridRow {
+                    Text("快捷鍵")
+                    Button(recordsKey ? "請按下快捷鍵" : key.isEmpty ? "錄製快捷鍵" : key) {
+                        focusesName = false
+                        recordsKey = true
+                        monitor.startMonitoring()
+                    }
+                }
+                GridRow {
+                    Text("CD（秒）")
+                    TextField("10", text: $cooldown).frame(width: 90)
+                }
+            }
+            .textFieldStyle(.roundedBorder)
+
+            DisclosureGroup("進階設定") {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
+                    GridRow {
+                        Text("圖示")
+                        HStack {
+                            if let iconData {
+                                SkillIcon(data: iconData, size: 22, cornerRadius: 3).equatable()
+                            }
+                            Menu {
+                                Button(iconData == nil ? "選擇圖示…" : "替換圖示…") { choosesIcon = true }
+                                if iconData != nil {
+                                    Button("移除圖示", role: .destructive) { iconData = nil }
+                                }
+                            } label: {
+                                Image(systemName: "photo")
+                            }
+                            .fixedSize()
+                            .accessibilityLabel("計時器圖示")
+                        }
+                    }
+                    GridRow {
+                        Text("備註")
+                        TextField("例如：69%", text: $note)
+                            .textFieldStyle(.roundedBorder)
+                            .onChange(of: note) { note = Skill.limitedNote($0) }
+                    }
+                    GridRow {
+                        Text("歸零後")
+                        Picker("歸零後", selection: $endMode) {
+                            Text("就緒").tag(Skill.EndMode.ready)
+                            Text("到期提醒").tag(Skill.EndMode.reminder)
+                            Text("循環").tag(Skill.EndMode.repeatCountdown)
+                        }
+                        .labelsHidden()
+                    }
+                }
+                .padding(.top, 8)
+            }
+
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("新增") {
+                    guard let draft else { return }
+                    onAdd(draft)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(draft == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .onAppear { focusesName = true }
+        .onDisappear { monitor.stopMonitoring() }
+        .onChange(of: monitor.lastKeyEvent) { event in
+            guard recordsKey, !event.key.isEmpty else { return }
+            key = event.key
+            recordsKey = false
+            monitor.stopMonitoring()
+        }
+        .fileImporter(isPresented: $choosesIcon, allowedContentTypes: [.image]) { result in
+            do { iconData = try SkillIconImport.thumbnailData(from: result.get()) }
+            catch { showsIconError = true }
+        }
+        .alert("無法匯入圖示", isPresented: $showsIconError) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("請選擇可開啟的圖片，例如 PNG 或 JPG。")
         }
     }
 }

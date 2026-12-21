@@ -27,11 +27,29 @@ struct Skill: Identifiable, Codable {
     var remainingTime: Double
     var isActive: Bool
     var isVisible: Bool = true
-    var repeatsWhenFinished: Bool = false
+    private(set) var repeatsWhenFinished = false
+    private(set) var expirationReminderEnabled = false
+    var isAwaitingShortcut = false
     var iconData: Data?
     var voiceAlertsEnabled = false
     var voiceAlerts = VoiceAlert.defaults
     var note = ""
+
+    enum EndMode: CaseIterable {
+        case ready, reminder, repeatCountdown
+    }
+
+    var endMode: EndMode {
+        get {
+            if expirationReminderEnabled { return .reminder }
+            return repeatsWhenFinished ? .repeatCountdown : .ready
+        }
+        set {
+            repeatsWhenFinished = newValue == .repeatCountdown
+            expirationReminderEnabled = newValue == .reminder
+            if !expirationReminderEnabled { isAwaitingShortcut = false }
+        }
+    }
 
     var displayNote: String {
         Self.limitedNote(note).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -61,6 +79,7 @@ struct Skill: Identifiable, Codable {
         case isActive
         case isVisible
         case repeatsWhenFinished
+        case expirationReminderEnabled
         case iconData
         case voiceAlertsEnabled
         case voiceAlerts
@@ -73,6 +92,7 @@ struct Skill: Identifiable, Codable {
         copy.note = note
         copy.voiceAlertsEnabled = voiceAlertsEnabled
         copy.voiceAlerts = voiceAlerts
+        copy.endMode = endMode
         return copy
     }
 
@@ -87,6 +107,10 @@ struct Skill: Identifiable, Codable {
         isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
         isVisible = try container.decodeIfPresent(Bool.self, forKey: .isVisible) ?? true
         repeatsWhenFinished = try container.decodeIfPresent(Bool.self, forKey: .repeatsWhenFinished) ?? false
+        expirationReminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .expirationReminderEnabled) ?? false
+        if repeatsWhenFinished && expirationReminderEnabled {
+            expirationReminderEnabled = false
+        }
         iconData = try container.decodeIfPresent(Data.self, forKey: .iconData)
         voiceAlertsEnabled = try container.decodeIfPresent(Bool.self, forKey: .voiceAlertsEnabled) ?? false
         if let alerts = try? container.decode([VoiceAlert].self, forKey: .voiceAlerts),

@@ -95,6 +95,7 @@ struct SettingsBackup: Codable {
             for index in copy.skills.indices {
                 copy.skills[index].remainingTime = 0
                 copy.skills[index].isActive = false
+                copy.skills[index].isAwaitingShortcut = false
             }
             return copy
         }
