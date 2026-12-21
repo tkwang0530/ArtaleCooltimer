@@ -5,6 +5,8 @@ import AVFoundation
 
 class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
+    static let countdownToneKey = "countdownTone"
+    static let countdownToneSecondsKey = "countdownToneSeconds"
     static let uiScaleKey = "uiScale"
     static let foregroundOnlyKey = "foregroundOnlyShortcuts"
     static let gameBundleKey = "shortcutGameBundleIdentifier"
@@ -25,6 +27,7 @@ class SkillManager: ObservableObject {
     private let backupURL: URL?
     private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
+    private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
         return voices.first { $0.language == "zh-TW" && $0.name == "Meijia" }
@@ -209,6 +212,7 @@ class SkillManager: ObservableObject {
         for message in Self.voiceMessages(for: skill, previous: previous) {
             speak(message)
         }
+        playCountdownTone(for: skill, previous: previous)
         
         if skill.remainingTime == 0 {
             if skill.repeatsWhenFinished && skill.cooldown > 0 {
@@ -245,17 +249,39 @@ class SkillManager: ObservableObject {
         for message in Self.voiceMessages(for: skill) {
             speak(message)
         }
+        playCountdownTone(for: skill, previous: nil)
     }
 
     private func speak(_ message: String) {
         let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
         guard volume > 0, let alertVoice else { return }
+        for player in tonePlayers.values where player.isPlaying {
+            player.volume = min(player.volume, CountdownTone.playbackVolume(master: Float(volume), voiceIsSpeaking: true))
+        }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         utterance.volume = Float(volume)
         speech.speak(utterance)
+    }
+
+    private func playCountdownTone(for skill: Skill, previous: Double?) {
+        let seconds = defaults.object(forKey: Self.countdownToneSecondsKey) as? Int ?? CountdownTone.defaultSeconds
+        guard skill.voiceAlertsEnabled,
+              CountdownTone.shouldPlay(seconds: seconds, remaining: skill.remainingTime, previous: previous) else { return }
+        let tone = defaults.string(forKey: Self.countdownToneKey).flatMap(CountdownTone.init(rawValue:)) ?? .soft
+        previewCountdownTone(tone)
+    }
+
+    func previewCountdownTone(_ tone: CountdownTone) {
+        let volume = min(1, max(0, defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1))
+        guard volume > 0, !tonePlayers.values.contains(where: { $0.isPlaying }) else { return }
+        guard let player = tonePlayers[tone] ?? (try? AVAudioPlayer(data: tone.wav(), fileTypeHint: AVFileType.wav.rawValue)) else { return }
+        tonePlayers[tone] = player
+        player.currentTime = 0
+        player.volume = CountdownTone.playbackVolume(master: Float(volume), voiceIsSpeaking: speech.isSpeaking)
+        player.play()
     }
 
     func previewVoiceAlert(_ message: String = "語音音量試聽") {
@@ -291,6 +317,7 @@ class SkillManager: ObservableObject {
     
     func resetAllCooldowns() {
         speech.stopSpeaking(at: .immediate)
+        tonePlayers.values.forEach { $0.stop() }
         for timer in timers.values {
             timer.invalidate()
         }

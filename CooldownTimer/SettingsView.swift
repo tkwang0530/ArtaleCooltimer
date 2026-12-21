@@ -7,6 +7,8 @@ struct SettingsView: View {
     @EnvironmentObject private var updates: AppUpdates
     @Binding var uiScale: Double
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
+    @AppStorage(SkillManager.countdownToneKey) private var countdownTone = CountdownTone.soft
+    @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
     @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
     @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
     @AppStorage(SkillManager.gameNameKey) private var gameName = ""
@@ -253,6 +255,28 @@ struct SettingsView: View {
                     }
                     .disabled(voiceVolume == 0)
                 }
+
+                HStack {
+                    Picker("倒數音", selection: $countdownTone) {
+                        ForEach(CountdownTone.allCases) { tone in
+                            Text(tone.title).tag(tone)
+                        }
+                    }
+                    .fixedSize()
+                    Stepper(countdownSeconds == 0 ? "關閉" : "最後 \(countdownSeconds) 秒",
+                            value: $countdownSeconds, in: CountdownTone.range)
+                        .fixedSize()
+                        .accessibilityLabel("倒數音提示秒數")
+                    Button {
+                        skillManager.previewCountdownTone(countdownTone)
+                    } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .help("試聽倒數音")
+                    .accessibilityLabel("試聽倒數音")
+                    .disabled(voiceVolume == 0)
+                }
+                .help("只在計時器的語音提示開啟時播放；0 秒關閉")
             }
             .padding(.horizontal)
             
