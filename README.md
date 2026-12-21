@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.11.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.11.0/CooldownTimer-1.11.0-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.12.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.12.0/CooldownTimer-1.12.0-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.12.0
+
+- 新增「只在遊戲前景觸發」，預設關閉。從正在執行的 App 選擇 MapleStory Worlds，再開啟這項設定。切到其他 App 時，狀態燈會變橘色並暫停新的快捷鍵觸發；正在跑的倒數不受影響，切回遊戲也不會解除手動鎖。
+- 設定頁每列新增「試跑」按鈕，只啟動該列，不觸發其他使用相同快捷鍵的計時器。可測倒數、語音、循環和到期提醒，不用切回遊戲。
+- 未加入遊戲內聊天偵測；在遊戲內打字時仍可用原本的手動鎖避免誤觸。
 
 #### v1.11.0
 
