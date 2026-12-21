@@ -8,11 +8,16 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.13.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.13.1/CooldownTimer-1.13.1-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.13.2 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.13.2/CooldownTimer-1.13.2-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.13.2
+
+- GitHub 限制更新查詢時，會以本機時間顯示何時可再試，也可直接開啟最新版下載頁。
+- 自動檢查維持預設關閉；啟用後會記住上次查詢時間，重開 App 不會重複查詢。手動檢查不受 24 小時間隔限制，但仍會遵守 GitHub 的限流等待時間。
 
 #### v1.13.1
 
