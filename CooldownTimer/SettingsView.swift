@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
     @AppStorage(SkillManager.countdownToneKey) private var countdownTone = CountdownTone.soft
     @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
+    @AppStorage(SkillManager.countdownToneVolumeKey) private var countdownToneVolume = CountdownTone.defaultVolume
     @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
     @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
     @AppStorage(SkillManager.gameNameKey) private var gameName = ""
@@ -256,6 +257,18 @@ struct SettingsView: View {
                     .disabled(voiceVolume == 0)
                 }
 
+                Text("倒數音音量：\(countdownToneVolume.formatted(.percent.precision(.fractionLength(0))))")
+                    .font(.headline)
+                HStack {
+                    Image(systemName: "speaker.slash")
+                        .accessibilityHidden(true)
+                    Slider(value: $countdownToneVolume, in: SettingsBackup.volumeRange, step: 0.05) {
+                        Text("倒數音音量")
+                    }
+                    .labelsHidden()
+                    Image(systemName: "speaker.wave.3")
+                        .accessibilityHidden(true)
+                }
                 HStack {
                     Picker("倒數音", selection: $countdownTone) {
                         ForEach(CountdownTone.allCases) { tone in
@@ -274,7 +287,7 @@ struct SettingsView: View {
                     }
                     .help("試聽倒數音")
                     .accessibilityLabel("試聽倒數音")
-                    .disabled(voiceVolume == 0)
+                    .disabled(countdownToneVolume == 0)
                 }
                 .help("只在計時器的語音提示開啟時播放；0 秒關閉")
             }
@@ -353,7 +366,8 @@ struct SettingsView: View {
                 pendingImport = nil
             }
         } message: { incoming in
-            Text("「\(incoming.filename)」包含 \(incoming.backup.profiles.count) 套配置、共 \(incoming.backup.timerCount) 個計時器，將取代目前所有配置、語音音量和介面縮放。正在進行的倒數也會停止。")
+            let volumeSettings = incoming.backup.countdownToneVolume == nil ? "語音音量" : "語音音量、倒數音音量"
+            Text("「\(incoming.filename)」包含 \(incoming.backup.profiles.count) 套配置、共 \(incoming.backup.timerCount) 個計時器，將取代目前所有配置、\(volumeSettings)和介面縮放。正在進行的倒數也會停止。")
         }
         .alert("刪除配置？", isPresented: $confirmsProfileDeletion, presenting: profileToDelete) { profile in
             Button("取消", role: .cancel) {}
@@ -382,6 +396,7 @@ struct SettingsView: View {
         }
         .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
         .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
+        .onChange(of: countdownToneVolume) { _ in skillManager.backUpSettings() }
         .onChange(of: skillManager.activeProfileID) { _ in
             stopRecordingKey()
         }

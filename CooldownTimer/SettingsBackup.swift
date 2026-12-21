@@ -20,26 +20,29 @@ struct SettingsBackup: Codable {
     let activeProfileID: UUID
     let uiScale: Double
     let voiceVolume: Double
+    let countdownToneVolume: Double?
 
     var timerCount: Int { profiles.reduce(0) { $0 + $1.skills.count } }
     var isLegacy: Bool { formatVersion == 1 }
 
-    init(profiles: [TimerProfile], activeProfileID: UUID, uiScale: Double, voiceVolume: Double) {
+    init(profiles: [TimerProfile], activeProfileID: UUID, uiScale: Double, voiceVolume: Double, countdownToneVolume: Double? = nil) {
         formatVersion = Self.version
         self.profiles = Self.resettingCountdowns(profiles)
         self.activeProfileID = activeProfileID
         self.uiScale = uiScale
         self.voiceVolume = voiceVolume
+        self.countdownToneVolume = countdownToneVolume
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, profiles, activeProfileID, uiScale, voiceVolume, skills
+        case formatVersion, profiles, activeProfileID, uiScale, voiceVolume, countdownToneVolume, skills
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         uiScale = try container.decode(Double.self, forKey: .uiScale)
         voiceVolume = try container.decode(Double.self, forKey: .voiceVolume)
+        countdownToneVolume = try container.decodeIfPresent(Double.self, forKey: .countdownToneVolume)
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
         switch formatVersion {
         case 1:
@@ -63,6 +66,7 @@ struct SettingsBackup: Codable {
         try container.encode(activeProfileID, forKey: .activeProfileID)
         try container.encode(uiScale, forKey: .uiScale)
         try container.encode(voiceVolume, forKey: .voiceVolume)
+        try container.encodeIfPresent(countdownToneVolume, forKey: .countdownToneVolume)
     }
 
     func encoded() throws -> Data {
@@ -78,6 +82,7 @@ struct SettingsBackup: Codable {
 
     private func validate() throws {
         guard Self.scaleRange.contains(uiScale), Self.volumeRange.contains(voiceVolume),
+              countdownToneVolume.map(Self.volumeRange.contains) ?? true,
               Set(profiles.map(\.id)).count == profiles.count,
               profiles.contains(where: { $0.id == activeProfileID }),
               profiles.allSatisfy({ profile in

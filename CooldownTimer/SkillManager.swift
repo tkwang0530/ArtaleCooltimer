@@ -7,6 +7,7 @@ class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
     static let countdownToneKey = "countdownTone"
     static let countdownToneSecondsKey = "countdownToneSeconds"
+    static let countdownToneVolumeKey = "countdownToneVolume"
     static let uiScaleKey = "uiScale"
     static let foregroundOnlyKey = "foregroundOnlyShortcuts"
     static let gameBundleKey = "shortcutGameBundleIdentifier"
@@ -27,6 +28,7 @@ class SkillManager: ObservableObject {
     private let backupURL: URL?
     private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
+    private var lastSpokenVolume: Double?
     private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -72,7 +74,10 @@ class SkillManager: ObservableObject {
         let snapshots = profiles.map { profile in
             profile.id == activeProfileID ? TimerProfile(id: profile.id, name: profile.name, skills: skills) : profile
         }
-        return SettingsBackup(profiles: snapshots, activeProfileID: activeProfileID, uiScale: uiScale, voiceVolume: voiceVolume)
+        return SettingsBackup(
+            profiles: snapshots, activeProfileID: activeProfileID, uiScale: uiScale,
+            voiceVolume: voiceVolume, countdownToneVolume: countdownToneVolume
+        )
     }
     
     func loadSkills() {
@@ -111,6 +116,9 @@ class SkillManager: ObservableObject {
         if restoreGlobals {
             defaults.set(backup.uiScale, forKey: Self.uiScaleKey)
             defaults.set(backup.voiceVolume, forKey: Self.voiceVolumeKey)
+            if let volume = backup.countdownToneVolume {
+                defaults.set(volume, forKey: Self.countdownToneVolumeKey)
+            }
         }
     }
 
@@ -256,8 +264,9 @@ class SkillManager: ObservableObject {
         let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
         guard volume > 0, let alertVoice else { return }
+        lastSpokenVolume = volume
         for player in tonePlayers.values where player.isPlaying {
-            player.volume = min(player.volume, CountdownTone.playbackVolume(master: Float(volume), voiceIsSpeaking: true))
+            player.volume = min(player.volume, CountdownTone.playbackVolume(toneLevel: countdownToneVolume, speakingAt: volume))
         }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
@@ -274,13 +283,17 @@ class SkillManager: ObservableObject {
         previewCountdownTone(tone)
     }
 
+    private var countdownToneVolume: Double {
+        defaults.object(forKey: Self.countdownToneVolumeKey) as? Double ?? CountdownTone.defaultVolume
+    }
+
     func previewCountdownTone(_ tone: CountdownTone) {
-        let volume = min(1, max(0, defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1))
+        let volume = countdownToneVolume
         guard volume > 0, !tonePlayers.values.contains(where: { $0.isPlaying }) else { return }
         guard let player = tonePlayers[tone] ?? (try? AVAudioPlayer(data: tone.wav(), fileTypeHint: AVFileType.wav.rawValue)) else { return }
         tonePlayers[tone] = player
         player.currentTime = 0
-        player.volume = CountdownTone.playbackVolume(master: Float(volume), voiceIsSpeaking: speech.isSpeaking)
+        player.volume = CountdownTone.playbackVolume(toneLevel: volume, speakingAt: speech.isSpeaking ? lastSpokenVolume : nil)
         player.play()
     }
 
