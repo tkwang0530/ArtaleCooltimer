@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.13.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.13.0/CooldownTimer-1.13.0-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.13.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.13.1/CooldownTimer-1.13.1-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.13.1
+
+- 設定頁新增「倒數音音量」，可和語音音量分開調整、靜音及試聽。
+- 語音音量設為 0 不影響倒數音；兩者同播時仍會自動壓低倒數音。原本的倒數音色及秒數不變。
+- JSON 備份會保存倒數音音量；匯入較舊的備份時會保留目前的倒數音音量。
 
 #### v1.13.0
 
