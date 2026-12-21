@@ -8,11 +8,18 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.10.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.10.0/CooldownTimer-1.10.0-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v1.11.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v1.11.0/CooldownTimer-1.11.0-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v1.11.0
+
+- 每個計時器可選擇「到期提醒」，預設關閉。歸零後顯示鈴鐺、深琥珀底及擴散雙圈，按原快捷鍵才會清除提醒並重新倒數。效果跟隨介面縮放，也支援 macOS「減少動態效果」；語音行為不變。
+- 「到期提醒」與「循環」互斥，也可以都關閉。設定會隨配置和 JSON 備份保存；不會備份正在顯示的提醒。
+- 新增計時器改用彈窗，預設只顯示名稱、快捷鍵和 CD。圖示、備註與歸零選項放在進階設定。
+- 設定頁新增可收合的「圖示說明」，依語音提示、倒數歸零和管理分組。
 
 #### v1.10.0
 
