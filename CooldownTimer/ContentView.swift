@@ -211,7 +211,9 @@ struct ContentView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: tileSpacing * uiScale) {
                 ForEach(skillManager.skills.filter { $0.isVisible }) { skill in
-                    SkillRow(skill: skill, scale: uiScale, showsNotes: showsNotes)
+                    SkillRow(skill: skill, scale: uiScale, showsNotes: showsNotes) {
+                        skillManager.startWithoutShortcut(id: skill.id)
+                    }
                 }
             }
             .padding(.horizontal, horizontalPadding * uiScale)
@@ -230,6 +232,7 @@ struct SkillRow: View {
     let skill: Skill
     let scale: Double
     let showsNotes: Bool
+    let startWithoutShortcut: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum CountdownPhase {
@@ -340,10 +343,10 @@ struct SkillRow: View {
                 tileShape.strokeBorder(phase.border, lineWidth: (phase == .warning ? 1.65 : 1.25) * scale)
             }
         }
-        .help(skill.isAwaitingShortcut ? "\(skill.name)：按 \(skill.key) 重新倒數" : skill.name)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(skill.name)，\(skill.key)")
-        .accessibilityValue(skill.isAwaitingShortcut ? "有待確認的提醒，按 \(skill.key) 重新倒數" :
+        .help(skill.isAwaitingShortcut ? "\(skill.name)：\(skill.key.isEmpty ? "點擊確認" : "按 \(skill.key)")重新倒數" : skill.name)
+        .accessibilityElement(children: skill.key.isEmpty ? .contain : .ignore)
+        .accessibilityLabel(skill.key.isEmpty ? skill.name : "\(skill.name)，\(skill.key)")
+        .accessibilityValue(skill.isAwaitingShortcut ? "有待確認的提醒" :
                             skill.isActive ? "剩餘 \(secondsLabel) 秒" : "就緒")
         .accessibilityHint(skill.displayNote)
     }
@@ -365,7 +368,19 @@ struct SkillRow: View {
 
     private var timerContent: some View {
         VStack(spacing: 4 * scale) {
-            Text(skill.key)
+            Group {
+                if skill.key.isEmpty {
+                    Button(action: startWithoutShortcut) {
+                        Image(systemName: skill.isAwaitingShortcut ? "checkmark" : "play.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(skill.isActive)
+                    .accessibilityLabel(skill.isAwaitingShortcut ? "確認並重新倒數" : "開始倒數")
+                    .help(skill.isAwaitingShortcut ? "確認並重新倒數" : "開始倒數")
+                } else {
+                    Text(skill.key)
+                }
+            }
                 .font(.system(size: 14 * scale, weight: .bold, design: .monospaced))
                 .foregroundColor(.white)
                 .lineLimit(1)

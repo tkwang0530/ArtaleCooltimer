@@ -183,6 +183,7 @@ class SkillManager: ObservableObject {
                                   foregroundBundle: foregroundBundle) else { return }
         
         let requestedKey = canonicalKey(key)
+        guard !requestedKey.isEmpty else { return }
         let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
         
         for index in indices {
@@ -192,6 +193,11 @@ class SkillManager: ObservableObject {
 
     func testCountdown(id: UUID) {
         guard let index = skills.firstIndex(where: { $0.id == id && !$0.isAwaitingShortcut }) else { return }
+        startCountdown(at: index)
+    }
+
+    func startWithoutShortcut(id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id && $0.key.isEmpty }) else { return }
         startCountdown(at: index)
     }
 
@@ -303,7 +309,8 @@ class SkillManager: ObservableObject {
     }
 
     func setVoiceAlerts(_ alerts: [VoiceAlert], for id: UUID) {
-        guard let index = skills.firstIndex(where: { $0.id == id }) else { return }
+        guard alerts.count == VoiceAlert.defaults.count, alerts.allSatisfy({ $0.seconds >= 0 }),
+              let index = skills.firstIndex(where: { $0.id == id }) else { return }
         skills[index].voiceAlerts = alerts
         saveSkills()
     }

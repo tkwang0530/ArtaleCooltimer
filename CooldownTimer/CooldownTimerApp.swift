@@ -23,7 +23,7 @@ struct CooldownTimerApp: App {
                 .environmentObject(skillManager)
                 .environmentObject(appDelegate.updates)
         }
-        .defaultSize(width: 520, height: 500)
+        .defaultSize(width: 930, height: 610)
     }
 }
 
