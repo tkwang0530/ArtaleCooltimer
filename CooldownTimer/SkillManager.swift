@@ -28,7 +28,6 @@ class SkillManager: ObservableObject {
     private let backupURL: URL?
     private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
-    private var lastSpokenVolume: Double?
     private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -270,10 +269,6 @@ class SkillManager: ObservableObject {
         let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
         guard volume > 0, let alertVoice else { return }
-        lastSpokenVolume = volume
-        for player in tonePlayers.values where player.isPlaying {
-            player.volume = min(player.volume, CountdownTone.playbackVolume(toneLevel: countdownToneVolume, speakingAt: volume))
-        }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
@@ -299,7 +294,7 @@ class SkillManager: ObservableObject {
         guard let player = tonePlayers[tone] ?? (try? AVAudioPlayer(data: tone.wav(), fileTypeHint: AVFileType.wav.rawValue)) else { return }
         tonePlayers[tone] = player
         player.currentTime = 0
-        player.volume = CountdownTone.playbackVolume(toneLevel: volume, speakingAt: speech.isSpeaking ? lastSpokenVolume : nil)
+        player.volume = CountdownTone.playbackVolume(toneLevel: volume)
         player.play()
     }
 

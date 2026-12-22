@@ -17,12 +17,8 @@ enum CountdownTone: String, CaseIterable, Identifiable {
     static let defaultSeconds = 3
     static let defaultVolume = 1.0
     static let volume: Float = 0.18
-    static let underneathVoice: Float = 0.065
-
-    static func playbackVolume(toneLevel: Double, speakingAt voiceLevel: Double? = nil) -> Float {
-        let toneLevel = Float(min(1, max(0, toneLevel)))
-        guard let voiceLevel, voiceLevel > 0 else { return toneLevel * volume }
-        return min(toneLevel, Float(min(1, voiceLevel))) * underneathVoice
+    static func playbackVolume(toneLevel: Double) -> Float {
+        Float(min(1, max(0, toneLevel))) * volume
     }
 
     static func shouldPlay(seconds: Int, remaining: Double, previous: Double?) -> Bool {
