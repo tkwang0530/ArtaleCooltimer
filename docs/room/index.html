@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cooldown Timer · 隊友面板</title>
+<style>
+:root{color-scheme:dark;background:#1c2321;color:#f0f7f2;font:15px/1.5 system-ui,sans-serif}*{box-sizing:border-box}[hidden]{display:none!important}body{max-width:535px;margin:auto;padding:24px 16px}h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:14px;color:#aee0c6;margin-bottom:8px}header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid #45554e;margin-bottom:16px}small,#connection,output{color:#bbc9c1}button,input{font:inherit;color:inherit;border:1px solid #566b60;background:#303c37;border-radius:6px;padding:7px 10px;min-height:36px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.primary{background:#b9e8cd;color:#132f21;border-color:transparent;font-weight:700}.operator{padding:12px;border:1px solid #577b69;background:#2a4035;border-radius:8px;margin-bottom:20px}.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;border-top:1px solid #46554f;padding:10px 0}.row small{display:block}.row strong{overflow-wrap:anywhere}.time{font:700 19px ui-monospace,monospace;color:#ffe0a6}.row .primary{grid-column:1/-1;justify-self:start}label{display:grid;gap:6px}form{display:grid;gap:10px}form button,#restore{justify-self:start}output{display:block;margin-top:12px;min-height:20px}
+</style>
+<style>
+.room-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+header>div:first-child{min-width:0;overflow-wrap:anywhere}
+.room-tools select{font:inherit;color:inherit;border:1px solid #566b60;background:#303c37;border-radius:6px;padding:4px;min-height:32px}
+.room-tools svg{display:block;width:16px;height:16px}
+#compact-window{display:grid;place-items:center;width:34px;padding:4px;min-height:32px}
+[data-layout="wide"]{max-width:none;padding:10px 14px}
+[data-layout="wide"] header{align-items:center;flex-wrap:wrap;padding-bottom:7px;margin-bottom:8px}
+[data-layout="wide"] h1{font-size:17px}
+[data-layout="wide"] #watch{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+[data-layout="wide"] .row{flex:0 0 148px;grid-template-columns:minmax(0,1fr) auto;align-content:start;min-height:72px;border:1px solid #46554f;border-radius:6px;padding:5px 6px;background:#27332e;gap:4px}
+[data-layout="wide"] .mine{border-color:#75ab92;background:#2a4035}
+.mine .responsibility{color:#b9e8cd;font-weight:650}
+[data-layout="wide"] .row .primary{justify-self:stretch}
+[data-layout="wide"] .row button{padding:2px 5px;min-height:26px;font-size:12px}
+[data-layout="wide"] h2{margin-bottom:3px}
+[data-layout="wide"] .time{font-size:16px}
+[data-layout="wide"] #restore{margin-top:4px}
+output:empty{display:none}
+.timer-label{display:flex;align-items:center;gap:6px;min-width:0}
+.timer-label>div{min-width:0;overflow-wrap:anywhere}
+.timer-label img{width:29px;height:29px;flex:none;border-radius:4px;object-fit:contain;background:#14241d}
+[data-layout="wide"] .timer-label img{width:21px;height:21px}
+#sound-options{padding:0 0 10px}#sound-options label{display:inline-flex;align-items:center;margin:4px 10px 4px 0}
+#sound-options input{padding:0;min-height:24px;width:83px;accent-color:#b9e8cd}
+@media(max-width:440px){
+ body,[data-layout="wide"]{padding:10px}
+ header,[data-layout="wide"] header{display:grid;gap:6px;padding-bottom:8px;margin-bottom:10px}
+ h1,[data-layout="wide"] h1{font-size:18px}
+ .room-tools{gap:4px 6px}
+ .room-tools select{max-width:100%}
+ #connection{font-size:12px}
+ .row{gap:5px}
+ .time{font-size:17px}
+ [data-layout="side"] .row .primary{width:100%}
+ #join input{width:100%;min-width:0;font-size:16px}
+}
+@media(max-width:280px){
+ .timer-label img{width:22px;height:22px}
+ [data-layout="side"] .row{grid-template-columns:minmax(0,1fr) minmax(45px,auto)}
+ [data-layout="side"] .row button:not(.primary){grid-column:2;justify-self:end}
+ [data-layout="side"] .time{text-align:right}
+}
+.compact{max-width:300px;padding:8px}
+.compact header{display:grid;gap:4px;padding-bottom:6px;margin-bottom:7px}
+.compact h1{font-size:17px}
+.compact .row{padding:6px 0}
+.compact .row .primary{width:100%}
+.compact .timer-label img{width:22px;height:22px}
+@media(max-width:220px){
+ .compact .row{grid-template-columns:minmax(0,1fr) auto}
+}
+@media(pointer:coarse){
+ button,.room-tools select,[data-layout="wide"] .row button{min-height:44px}
+ #compact-window{display:none}
+ #sound-options input{min-height:44px}
+ summary{min-height:44px;align-content:center}
+}
+</style>
+<header><div><h1 id="title">隊伍房間</h1><small id="member"></small></div><div class="room-tools"><span id="connection" role="status">尚未加入</span><select id="layout" aria-label="倒數面板版型"><option value="auto">自動版型</option><option value="wide">上方橫列</option><option value="side">側邊直列</option></select><button id="sound" type="button" hidden aria-pressed="false">開啟聲音</button><button id="compact-window" type="button" title="開啟精簡小窗" aria-label="開啟精簡小窗" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg></button></div></header>
+<form id="join" hidden><label>暱稱<input id="name" maxlength="24" required></label><button class="primary">加入房間</button></form>
+<details id="sound-options" hidden><summary>提醒音量</summary><label>語音 <input id="voice-level" type="range" min="0" max="100" value="100"></label><label>短嗶 <input id="tone-level" type="range" min="0" max="100" value="65"></label></details>
+<main id="room" hidden>
+  <section><h2>隊伍倒數</h2><div id="watch"></div><button id="restore" hidden>恢復隱藏項目</button></section>
+</main>
+<output id="message" aria-live="polite"></output>
+<script>
+const $=id=>document.getElementById(id);
+const [id, project, extra]=location.hash.slice(1).split('@');
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const valid=uuid.test(id)&&extra===undefined&&(!project||/^[a-z0-9]{20}$/.test(project));
+const endpoint=project?'https://'+project+'.supabase.co/functions/v1/timer-room/api/rooms/':'/api/rooms/';
+const key='room:'+id+'@'+(project||'lan');
+const compact=new URLSearchParams(location.search).get('view')==='compact';
+let session, snapshot, offset=0, connected=false, polling=false, retired=false;
+let soundEnabled=false, audioContext, soundTick=0, detailsKey, hydratedKey;
+const detailCache=new Map(), played=new Set();
+const hidden=new Set();
+const wideWindow=matchMedia('(min-width: 680px) and (min-aspect-ratio: 8/5)');
+try{
+ const layout=localStorage.getItem('room-layout');
+ if(['auto','wide','side'].includes(layout))$('layout').value=layout;
+}catch{}
+function updateLayout(){
+ if(compact){document.body.dataset.layout='side';return;}
+ const layout=$('layout').value;
+ document.body.dataset.layout=layout==='auto'?(wideWindow.matches?'wide':'side'):layout;
+}
+$('layout').addEventListener('change',()=>{
+ updateLayout();
+ try{localStorage.setItem('room-layout',$('layout').value);}catch{}
+});
+wideWindow.addEventListener('change',updateLayout);
+if(compact){
+ document.body.classList.add('compact');
+ $('layout').hidden=true;
+}
+updateLayout();
+try{session=JSON.parse(sessionStorage.getItem(key));}catch{}
+$('compact-window').addEventListener('click',()=>{
+ if(!session||retired)return;
+ const url=new URL(location.href);
+ url.searchParams.set('view','compact');
+ const width=Math.max(180,Math.floor(screen.availWidth/4));
+ const left=Math.max(0,screen.availWidth-width);
+ const popup=window.open('', 'timer-panel-'+id+(project||'lan'),
+  'popup,width='+width+',height='+Math.max(360,screen.availHeight-72)+',left='+left+',top=40');
+ if(!popup){$('message').textContent='請允許彈出式視窗後再試。';return;}
+ try{
+  popup.sessionStorage.setItem(key,JSON.stringify(session));
+  if(popup.location.href!==url.href)popup.location.replace(url.href);
+  popup.focus();
+  if(soundEnabled)$('sound').click();
+ }catch{
+  $('message').textContent='無法開啟小窗，請重試。';
+ }
+});
+async function request(action='', body) {
+ const sent=Date.now();
+ const response=await fetch(endpoint+id+(action?'/'+action:''), {
+  method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session?{Authorization:'Bearer '+session.token}:{})},
+  ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(3000)
+ });
+ const data=await response.json();
+ if(!response.ok) throw Object.assign(new Error(data.error),{status:response.status});
+ data.clockOffset=data.now-Math.round((sent+Date.now())/2);
+ return data;
+}
+function update(data){
+ if(snapshot && snapshot.now>data.now)return;
+ offset=data.clockOffset;
+ const visibleKey=data.skills.map(s=>s.id).join(',');
+ if(detailsKey!==visibleKey){
+  detailsKey=visibleKey;
+  const ids=new Set(data.skills.map(s=>s.id));
+  for(const id of detailCache.keys())if(!ids.has(id))detailCache.delete(id);
+ }
+ const repaint=!snapshot || JSON.stringify(snapshot.skills.map(({end,revision,startedByGuest,...s})=>s))!==
+  JSON.stringify(data.skills.map(({end,revision,startedByGuest,...s})=>s));
+ snapshot=data;connected=true;
+ $('title').textContent=data.title;$('member').textContent='你是 '+session.name;
+ $('room').hidden=false;$('join').hidden=true;$('connection').textContent='已連線';
+ $('compact-window').hidden=compact;
+ if(repaint) render();
+ tick();
+}
+async function loadDetails(){
+ const key=detailsKey;
+ if(key===hydratedKey)return;
+ if(!key){hydratedKey=key;render();return;}
+ const data=await request('details');
+ if(detailsKey!==key||data.skills.map(s=>s.id).join(',')!==key)return;
+ for(const s of data.skills)detailCache.set(s.id,{icon:s.icon,audio:s.audio});
+ hydratedKey=key;
+ render();tick();
+}
+function text(tag,value,cls){
+ const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;
+}
+function render(){
+ $('watch').replaceChildren();
+ for(const s of snapshot.skills){
+  if(!s.canStart&&hidden.has(s.id))continue;
+  const row=text('div','',s.canStart?'row mine':'row'),label=text('div','','timer-label'),name=text('strong',s.name);
+  const detail=detailCache.get(s.id);
+  if(detail?.icon&&/^iVBORw0KGgo[A-Za-z0-9+/=]*$/.test(detail.icon)){
+   const image=text('img','');image.alt='';image.src='data:image/png;base64,'+detail.icon;
+   image.addEventListener('error',()=>image.remove(),{once:true});label.append(image);
+  }
+  const words=text('div','');words.append(name,text('small',s.canStart?'我負責':s.ownerName+'負責','responsibility'));label.append(words);
+  const time=text('span','就緒','time');time.dataset.time=s.id;row.append(label,time);
+  if(s.canStart){
+   const button=text('button','開始倒數','primary');button.dataset.start=s.id;row.append(button);
+  }else{
+   const button=text('button','隱藏');button.dataset.hide=s.id;button.setAttribute('aria-label','隱藏 '+s.name);row.append(button);
+  }
+  $('watch').append(row);
+ }
+ if(!$('watch').childElementCount)$('watch').append(text('p','沒有其他可見的計時器。'));
+ $('restore').hidden=!snapshot.skills.some(s=>!s.canStart&&hidden.has(s.id));
+ $('sound').hidden=!snapshot.skills.some(s=>{
+  const audio=detailCache.get(s.id)?.audio;
+  return audio&&(audio.toneSeconds>0||audio.alerts.some(a=>a.message));
+ });
+ $('sound-options').hidden=$('sound').hidden||!soundEnabled;
+}
+function tick(){
+ if(!snapshot)return;
+ for(const node of $('room').querySelectorAll('[data-time],[data-start]')){
+  const s=snapshot.skills.find(s=>s.id===(node.dataset.time||node.dataset.start));
+  const n=Math.max(0,Math.ceil((s.end-Date.now()-offset)/1000));
+  const label=node.dataset.time?(n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'就緒'):(n?'重新倒數':'開始倒數');
+  if(node.textContent!==label)node.textContent=label;
+  if(node.dataset.start)node.disabled=!connected||node.dataset.pending==='yes';
+ }
+}
+function beep(style) {
+ if(audioContext?.state!=='running'||+$('tone-level').value===0)return;
+ const start=audioContext.currentTime;
+ const notes={soft:[[940,0]],glass:[[1230,0],[2010,0,.3]],digital:[[1520,0]],doubleTap:[[1060,0],[1240,.075]],rising:[[980,0,1,1420]]};
+ for(const [hz,delay,mix=1,end=hz] of notes[style]||notes.soft){
+  const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),at=start+delay;
+  oscillator.frequency.setValueAtTime(hz,at);oscillator.frequency.linearRampToValueAtTime(end,at+.075);
+  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(+$('tone-level').value*.001*mix,at+.007);
+  gain.gain.linearRampToValueAtTime(0,at+.075);oscillator.connect(gain).connect(audioContext.destination);
+  oscillator.start(at);oscillator.stop(at+.08);
+ }
+}
+function announce(){
+ const now=Date.now()+offset,previous=soundTick;
+ soundTick=now;
+ if(!soundEnabled||!snapshot||!connected||!previous||now<=previous)return;
+ let tone;
+ for(const s of snapshot.skills){
+  if(!s.end||(!s.canStart&&hidden.has(s.id)))continue;
+  const a=detailCache.get(s.id)?.audio;
+  if(!a)continue;
+  const emit=(seconds,kind,play)=>{
+   const at=s.end-seconds*1000, key=s.id+':'+s.revision+':'+kind;
+   if(at>now||at<=Math.max(previous,now-850)||played.has(key))return;
+   played.add(key);play();
+  };
+  a.alerts.forEach((alert,i)=>emit(alert.seconds,'v'+i,()=>{
+   if(!alert.message||!window.speechSynthesis||+$('voice-level').value===0)return;
+   if(speechSynthesis.speaking||speechSynthesis.pending)return;
+   const line=new SpeechSynthesisUtterance(alert.message);line.lang='zh-TW';line.volume=+$('voice-level').value/100;speechSynthesis.speak(line);
+  }));
+  for(let n=1;n<=a.toneSeconds;n++)emit(n,'b'+n,()=>{tone??=a.tone;});
+ }
+ if(tone!==undefined)beep(tone);
+ if(played.size>1500)played.clear();
+}
+$('sound').addEventListener('click', ()=>{
+ soundEnabled=!soundEnabled;
+ if(soundEnabled){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(Audio){
+   try{audioContext??=new Audio();audioContext.resume().catch(()=>{});}catch{}
+  }
+ }else window.speechSynthesis?.cancel();
+ soundTick=Date.now()+offset;
+ $('sound').setAttribute('aria-pressed',String(soundEnabled));
+ $('sound').textContent=soundEnabled?'靜音':'開啟聲音';
+ $('sound-options').hidden=!soundEnabled;
+});
+document.addEventListener('visibilitychange',()=>{soundTick=Date.now()+offset;});
+function disconnected(error){
+ connected=false;$('connection').textContent='已離線';
+ if(error.status===403){
+  if(session)$('name').value=session.name;
+  session=undefined;snapshot=undefined;hydratedKey=undefined;detailsKey=undefined;
+  detailCache.clear();played.clear();
+  try{sessionStorage.removeItem(key);}catch{}
+  $('room').hidden=true;$('join').hidden=false;$('sound').hidden=true;$('sound-options').hidden=true;
+  $('compact-window').hidden=true;$('member').textContent='';
+  $('message').textContent='房客連線已逾時，請重新加入房間。';
+ }else if(error.status===404){
+  retired=true;$('room').hidden=true;$('join').hidden=true;
+  $('compact-window').hidden=true;$('sound').hidden=true;$('sound-options').hidden=true;
+  window.speechSynthesis?.cancel();
+  $('message').textContent=error.message;
+ }else $('message').textContent='連線中斷，正在重試。';
+ tick();
+}
+async function poll(){
+ if(!session||polling||retired)return;polling=true;
+ try{update(await request());await loadDetails();$('message').textContent='';}catch(error){disconnected(error);}
+ finally{polling=false;}
+}
+$('join').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('join').querySelector('button');button.disabled=true;
+ try{
+  const name=$('name').value.trim(),data=await request('join',{name});
+  session={name,token:data.token};
+  try{sessionStorage.setItem(key,JSON.stringify(session));}catch{}
+  update(data);await loadDetails();$('message').textContent='';
+ }catch(error){$('message').textContent=error.message;}
+ finally{button.disabled=false;}
+});
+$('room').addEventListener('click',async event=>{
+ const button=event.target.closest('button');if(!button)return;
+ if(button.dataset.hide){hidden.add(button.dataset.hide);render();tick();return;}
+ if(button.id==='restore'){hidden.clear();render();tick();return;}
+ if(!button.dataset.start||!connected||button.disabled)return;
+ button.dataset.pending='yes';tick();
+ try{update(await request('start',{skill:button.dataset.start}));$('message').textContent='';}
+ catch(error){$('message').textContent=error.message;if(!error.status||error.status===404)disconnected(error);}
+ finally{delete button.dataset.pending;tick();}
+});
+if(!valid)$('message').textContent='請使用房主分享的邀請連結。';
+else if(session)poll();
+else $('join').hidden=false;
+setInterval(poll,project?1000:650);setInterval(()=>{tick();announce();},200);
+</script>
+</html>
