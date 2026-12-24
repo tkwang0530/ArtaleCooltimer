@@ -10,6 +10,19 @@ enum SkillIconImport {
 
     static func thumbnailData(from url: URL) throws -> Data {
         let opened = url.startAccessingSecurityScopedResource()
+    static func isValidBackupIcon(_ data: Data, maxBytes: Int) -> Bool {
+        guard !data.isEmpty, data.count <= maxBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let type = CGImageSourceGetType(source) as String?,
+              [UTType.png.identifier, UTType.jpeg.identifier].contains(type),
+              CGImageSourceGetCount(source) == 1,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int, (1...256).contains(width),
+              let height = props[kCGImagePropertyPixelHeight] as? Int, (1...256).contains(height) else { return false }
+        return CGImageSourceGetStatus(source) == .statusComplete &&
+            CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) != nil
+    }
+
         defer { if opened { url.stopAccessingSecurityScopedResource() } }
 
         let options: [CFString: Any] = [

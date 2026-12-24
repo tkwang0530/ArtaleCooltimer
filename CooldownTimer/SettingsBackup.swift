@@ -14,6 +14,10 @@ struct SettingsBackup: Codable {
     private static let version = 2
     static let scaleRange = 0.5...1.5
     static let volumeRange = 0.0...1.0
+    static let maxFileBytes = 24 * 1024 * 1024
+    static let maxProfiles = 64
+    static let maxTimers = 512
+    static let maxIconBytes = 128 * 1024
 
     private let formatVersion: Int
     private(set) var profiles: [TimerProfile]
@@ -80,6 +84,47 @@ struct SettingsBackup: Codable {
         try JSONDecoder().decode(Self.self, from: data)
     }
 
+    static func readImport(from url: URL) throws -> SettingsBackup {
+        let opened = url.startAccessingSecurityScopedResource()
+        defer { if opened { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw BackupError.invalidSettings }
+        guard (values.fileSize ?? 0) <= maxFileBytes else { throw BackupError.fileTooLarge }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while let chunk = try handle.read(upToCount: min(64 * 1024, maxFileBytes + 1 - data.count)), !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maxFileBytes else { throw BackupError.fileTooLarge }
+        }
+        return try decodeImport(data)
+    }
+
+    static func decodeImport(_ data: Data) throws -> SettingsBackup {
+        guard data.count <= maxFileBytes else { throw BackupError.fileTooLarge }
+        let backup = try decode(data)
+        try backup.validateTransfer()
+        return backup
+    }
+
+    func encodedForExport() throws -> Data {
+        try validateTransfer()
+        let data = try encoded()
+        guard data.count <= Self.maxFileBytes else { throw BackupError.fileTooLarge }
+        return data
+    }
+
+    private func validateTransfer() throws {
+        guard profiles.count <= Self.maxProfiles, timerCount <= Self.maxTimers else { throw BackupError.tooManyTimers }
+        for profile in profiles {
+            for skill in profile.skills {
+                if let icon = skill.iconData, !SkillIconImport.isValidBackupIcon(icon, maxBytes: Self.maxIconBytes) {
+                    throw BackupError.invalidIcon
+                }
+            }
+        }
+    }
+
     private func validate() throws {
         guard Self.scaleRange.contains(uiScale), Self.volumeRange.contains(voiceVolume),
               countdownToneVolume.map(Self.volumeRange.contains) ?? true,
@@ -107,12 +152,15 @@ struct SettingsBackup: Codable {
     }
 
     private enum BackupError: LocalizedError {
-        case unsupportedVersion, invalidSettings
+        case unsupportedVersion, invalidSettings, fileTooLarge, tooManyTimers, invalidIcon
 
         var errorDescription: String? {
             switch self {
             case .unsupportedVersion: return "不支援這個備份版本。"
             case .invalidSettings: return "備份內含無效的配置、計時器、縮放或音量設定。"
+            case .fileTooLarge: return "備份檔案不可超過 24 MB。"
+            case .tooManyTimers: return "備份最多可包含 64 套配置和 512 個計時器。"
+            case .invalidIcon: return "備份內有無效或超限的圖示（每張最多 128 KB、256 × 256 像素）。"
             }
         }
     }

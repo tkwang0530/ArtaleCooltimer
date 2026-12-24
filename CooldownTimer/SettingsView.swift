@@ -884,7 +884,7 @@ struct SettingsView: View {
         openBackupPanel(panel) { response in
             guard response == .OK, let url = panel.url else { return }
             do {
-                let backup = try SettingsBackup.decode(Data(contentsOf: url))
+                let backup = try SettingsBackup.readImport(from: url)
                 pendingImport = PendingImport(filename: url.lastPathComponent, backup: backup)
                 confirmsImport = true
             } catch {
@@ -903,7 +903,7 @@ struct SettingsView: View {
             guard response == .OK, let url = panel.url else { return }
             do {
                 guard let backup = skillManager.makeBackup(uiScale: uiScale, voiceVolume: voiceVolume) else { return }
-                try backup.encoded().write(to: url, options: .atomic)
+                try backup.encodedForExport().write(to: url, options: .atomic)
             } catch {
                 backupNotice = BackupNotice(title: "無法匯出設定", message: error.localizedDescription)
             }
