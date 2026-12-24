@@ -1,0 +1,47 @@
+name: Package macOS release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  package:
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Package and verify version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          ROOT_ZIP: ${{ runner.temp }}/CooldownTimer.zip
+        run: |
+          bash scripts/package-macos.sh
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/CooldownTimer.app/Contents/Info.plist)
+          test "$RELEASE_TAG" = "v$version"
+          hdiutil verify "dist/CooldownTimer-${version}-macOS-universal.dmg"
+      - name: Attest release files
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/CooldownTimer-*-macOS-universal.dmg
+            dist/CooldownTimer-*-macOS-universal.zip
+            dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macOS-release-files
+          if-no-files-found: error
+          path: |
+            dist/CooldownTimer-*-macOS-universal.dmg
+            dist/CooldownTimer-*-macOS-universal.zip
+            dist/SHA256SUMS.txt

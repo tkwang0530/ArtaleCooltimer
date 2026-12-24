@@ -15,7 +15,7 @@ DERIVED_DATA_PATH="$BUILD_DIR/DerivedData"
 APP_NAME="${PROJECT_NAME}.app"
 BUILT_APP="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME"
 APP_OUT="$DIST_DIR/$APP_NAME"
-ROOT_ZIP="$ROOT_DIR/${PROJECT_NAME}.zip"
+ROOT_ZIP="${ROOT_ZIP:-$ROOT_DIR/${PROJECT_NAME}.zip}"
 DMG_ROOT="$BUILD_DIR/dmg-root"
 
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
@@ -81,6 +81,11 @@ cp "$ZIP_OUT" "$ROOT_ZIP"
 rm -rf "$APP_OUT"
 ditto --noextattr "$BUILT_APP" "$APP_OUT"
 xattr -cr "$ZIP_OUT" "$ROOT_ZIP" "$DMG_OUT" 2>/dev/null || true
+(
+  cd "$DIST_DIR"
+  shasum -a 256 "${DMG_OUT##*/}" "${ZIP_OUT##*/}" > SHA256SUMS.txt
+  shasum -a 256 -c SHA256SUMS.txt
+)
 
 cat <<EOF
 
@@ -89,5 +94,6 @@ App: $APP_OUT
 Zip: $ZIP_OUT
 Zip for README link: $ROOT_ZIP
 DMG: $DMG_OUT
+Checksums: $DIST_DIR/SHA256SUMS.txt
 Architectures: $ARCHS
 EOF

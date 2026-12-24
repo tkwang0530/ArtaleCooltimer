@@ -12,6 +12,14 @@
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
+#### 驗證下載檔
+
+新版本若附有 `SHA256SUMS.txt`，可把它和 DMG、ZIP 放在同一資料夾，執行 `shasum -a 256 -c SHA256SUMS.txt`。只下載一種格式時，也可用 `shasum -a 256 <檔名>` 比對對應的那一行。
+
+有建置來源證明的版本，可用 GitHub CLI 驗證：`gh attestation verify <檔名> -R tkwang0530/ArtaleCooltimer --signer-workflow tkwang0530/ArtaleCooltimer/.github/workflows/package-macos.yml`。此證明不等同 Apple 公證；App 維持前往 GitHub 手動下載與安裝。
+
+維護者：以版本標籤手動執行 **Package macOS release**，取出 `macOS-release-files`，原樣附到對應 Release，勿重新打包替換。工作流程只建置並產生證明，不會自動發布。
+
 ### 更新紀錄
 
 #### v2.0.1
