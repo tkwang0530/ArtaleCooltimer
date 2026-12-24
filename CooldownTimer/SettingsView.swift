@@ -799,11 +799,35 @@ struct SettingsView: View {
                     Text(option.title).tag(option)
                 }
             }
-            if voice != .system {
-                if !KokoroSpeech.isInstalled {
-                    Label("Kokoro 語音包未安裝，暫用 macOS 內建女聲", systemImage: "info.circle")
+            if let step = skillManager.voicePackInstallStep {
+                VStack(alignment: .leading, spacing: 5) {
+                    ProgressView("步驟 \(step.rawValue + 1)／\(VoicePackInstallStep.allCases.count)：\(step.title)…")
+                        .controlSize(.small)
+                    Text("安裝完成前仍可使用 macOS 內建女聲。")
                         .font(.caption).foregroundStyle(.secondary)
-                } else if skillManager.isPreparingVoice {
+                }
+            } else if !skillManager.voicePackInstalled {
+                VStack(alignment: .leading, spacing: 5) {
+                    Button {
+                        skillManager.installVoicePack()
+                    } label: {
+                        Label(skillManager.voicePackInstallFailure == nil ? "下載並安裝語音包" : "重新安裝語音包",
+                              systemImage: "arrow.down.circle")
+                    }
+                    .disabled(!VoicePackInstaller.supportsInstallation)
+                    if !VoicePackInstaller.supportsInstallation {
+                        Text("一鍵安裝需要 Apple Silicon 和 macOS 14 以上。仍可使用 macOS 內建女聲。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if let failed = skillManager.voicePackInstallFailure {
+                        Label("\(failed.title)未完成，請確認網路與磁碟空間後重試。", systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("首次安裝需要網路及數 GB 磁碟空間。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else if voice != .system {
+                if skillManager.isPreparingVoice {
                     ProgressView("正在準備語音…").controlSize(.small)
                 } else if skillManager.voicePreparationFailed {
                     Label("無法準備 Kokoro 語音，暫用 macOS 內建女聲", systemImage: "exclamationmark.triangle")

@@ -60,6 +60,9 @@ class SkillManager: ObservableObject {
     private var voicePreparation: Task<Void, Never>?
     @Published private(set) var isPreparingVoice = false
     @Published private(set) var voicePreparationFailed = false
+    @Published private(set) var voicePackInstalled = KokoroSpeech.isInstalled
+    @Published private(set) var voicePackInstallStep: VoicePackInstallStep?
+    @Published private(set) var voicePackInstallFailure: VoicePackInstallStep?
     private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -339,6 +342,25 @@ class SkillManager: ObservableObject {
     }
 
     static let voicePreview = "魅惑十秒，白蛇五秒，黑雷出現。"
+
+    func installVoicePack() {
+        guard voicePackInstallStep == nil, !voicePackInstalled else { return }
+        voicePackInstallFailure = nil
+        voicePackInstallStep = .tools
+        Task { @MainActor in
+            do {
+                try await VoicePackInstaller.install(at: KokoroSpeech.directory,
+                    worker: resourceBundle.url(forResource: "kokoro-worker", withExtension: "txt")) { [weak self] step in
+                    self?.voicePackInstallStep = step
+                }
+                voicePackInstalled = KokoroSpeech.isInstalled
+                prepareVoiceAlerts()
+            } catch {
+                voicePackInstallFailure = voicePackInstallStep
+            }
+            voicePackInstallStep = nil
+        }
+    }
 
     func prepareVoiceAlerts(extra: String? = nil, playWhenReady: Bool = false) {
         voicePreparation?.cancel()
