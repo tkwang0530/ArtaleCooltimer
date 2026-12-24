@@ -3,6 +3,34 @@ import Combine
 import SwiftUI
 import AVFoundation
 
+enum VoiceAlertSpeed: String, CaseIterable, Identifiable {
+    case slow, standard, fast
+
+    static let storageKey = "voiceAlertSpeed"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .slow: "慢"
+        case .standard: "標準"
+        case .fast: "快"
+        }
+    }
+
+    var multiplier: Float {
+        switch self {
+        case .slow: 0.85
+        case .standard: 1
+        case .fast: 1.20
+        }
+    }
+
+    var systemRate: Float {
+        min(AVSpeechUtteranceMaximumSpeechRate,
+            max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * multiplier))
+    }
+}
+
 class SkillManager: ObservableObject {
     static let voiceVolumeKey = "voiceAlertVolume"
     static let countdownToneKey = "countdownTone"
@@ -301,7 +329,9 @@ class SkillManager: ObservableObject {
         guard volume > 0, let alertVoice else { return }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        let speed = defaults.string(forKey: VoiceAlertSpeed.storageKey)
+            .flatMap(VoiceAlertSpeed.init(rawValue:)) ?? .standard
+        utterance.rate = speed.systemRate
         utterance.volume = Float(volume)
         speech.speak(utterance)
     }

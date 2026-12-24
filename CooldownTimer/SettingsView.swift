@@ -52,6 +52,7 @@ struct SettingsView: View {
     @Binding var uiScale: Double
     @AppStorage(SettingsPageScale.storageKey) private var pageScale = SettingsPageScale.standard
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
+    @AppStorage(VoiceAlertSpeed.storageKey) private var voiceSpeed = VoiceAlertSpeed.standard
     @AppStorage(SkillManager.countdownToneKey) private var countdownTone = CountdownTone.soft
     @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
     @AppStorage(SkillManager.countdownToneVolumeKey) private var countdownToneVolume = CountdownTone.defaultVolume
@@ -790,6 +791,17 @@ struct SettingsView: View {
 
     private var soundControls: some View {
         VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("語速").font(.headline)
+                Picker("語速", selection: $voiceSpeed) {
+                    ForEach(VoiceAlertSpeed.allCases) { speed in
+                        Text(speed.title).tag(speed)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize(horizontal: true, vertical: false)
+            }
             soundLevel("語音音量", value: $voiceVolume) { skillManager.previewVoiceAlert() }
             Divider()
             soundLevel("倒數音音量", value: $countdownToneVolume) {
