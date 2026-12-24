@@ -22,11 +22,17 @@ macOS 多計時器工具，適合追蹤 Artale 技能冷卻，也可用於專注
 
 ### 更新紀錄
 
+#### v2.1.1｜在 App 內安裝語音包
+
+在「設定 → 聲音」點「下載並安裝語音包」。畫面會顯示下載、安裝與離線驗證進度。完成後不用重開 App，就能試聽 Kokoro 人聲。首次安裝需要網路及數 GB 的可用空間，不必另外安裝 uv 或開終端機。
+
+一鍵安裝目前支援 Apple Silicon 與 macOS 14 以上；App 本身仍支援 Intel 與 macOS 13，使用 macOS 內建女聲不受影響。
+
 #### v2.1.0｜提醒人聲與三段語速
 
 在「聲音」可以選 Xiaoxiao（預設）、Xiaoyi、Yunxi 或 macOS 內建女聲，以及慢、標準、快三段語速。Kokoro 語音包需先安裝；未安裝或提醒未合成完成時，使用 macOS 內建女聲，不延遲提醒。
 
-安裝 [uv](https://docs.astral.sh/uv/getting-started/installation/)，再解壓 Release 頁的「Source code (zip)」。在解壓後的專案目錄執行 `bash scripts/install-kokoro-voice.sh`，完成後重開 App。安裝會下載 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0）和本機推論依賴；App 不會把自訂提醒文案上傳。
+仍在使用 v2.1.0 的使用者，可先更新到 v2.1.1 再使用一鍵安裝。安裝會下載 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0）和本機推論依賴；App 不會把自訂提醒文案上傳。
 
 #### v2.0.3
 
