@@ -8,11 +8,17 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v2.0.0 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v2.0.0/CooldownTimer-2.0.0-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v2.0.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v2.0.1/CooldownTimer-2.0.1-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
 ### 更新紀錄
+
+#### v2.0.1
+
+- 每列右側新增描邊開關，取代「隱藏」。停用後不顯示於浮窗，快捷鍵和試跑也不會啟動該計時器。重新啟用會保留原本設定；舊版已隱藏的項目會轉為停用。
+- 左欄配置和中欄計時器都能拖曳排序，也可用右鍵選單上移或下移。計時器新順序會反映在浮窗，排序不會中斷正在跑的倒數。
+- App 圖示換成倒數碼錶。本版不包含開房功能。
 
 #### v2.0.0
 
