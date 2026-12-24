@@ -7,7 +7,9 @@ struct ContentView: View {
     @AppStorage(SkillManager.uiScaleKey) private var uiScale: Double = 1.0
     @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
     @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
+    @AppStorage("globalShortcutsEnabled") private var globalShortcutsEnabled = true
     @State private var foregroundBundle: String?
+    @State private var isTimerWindowVisible = false
     
     @Environment(\.openWindow) var openWindow
 
@@ -53,11 +55,27 @@ struct ContentView: View {
                 .strokeBorder(Color.white.opacity(0.1), lineWidth: uiScale)
         )
         .onAppear {
+            isTimerWindowVisible = true
             foregroundBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            keyMonitor.startMonitoring(automaticallyReconnect: true)
+            keyMonitor.acceptsGlobalEvent = { [weak manager = skillManager, enabled = _globalShortcutsEnabled,
+                                              foregroundOnly = _foregroundOnly, gameBundle = _gameBundle] in
+                guard let manager else { return false }
+                return KeyMonitor.shouldListen(enabled: enabled.wrappedValue, locked: manager.isInputLocked,
+                    foregroundAllowed: SkillManager.allowsShortcut(foregroundOnly: foregroundOnly.wrappedValue, gameBundle: gameBundle.wrappedValue,
+                        foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier),
+                    busy: manager.isEditingVoiceAlerts, hasShortcuts: manager.skills.contains { $0.isEnabled && !$0.key.isEmpty })
+            }
+            syncKeyboard()
             updateWindowSize()
         }
+        .onDisappear {
+            isTimerWindowVisible = false
+            keyMonitor.stopMonitoring()
+            keyMonitor.acceptsGlobalEvent = nil
+        }
+        .onChange(of: shouldListen) { _ in syncKeyboard() }
         .onChange(of: keyMonitor.lastKeyEvent) { newKeyEvent in
+            guard keyMonitor.acceptsGlobalEvent?() == true else { return }
             skillManager.triggerSkill(withKey: newKeyEvent.key,
                                       foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         }
@@ -83,10 +101,30 @@ struct ContentView: View {
     }
 
     private var keyboardStatus: String {
-        if !keyMonitor.isMonitoring { return "監聽已停止：點擊重試" }
+        if !globalShortcutsEnabled || !hasShortcuts { return "全域快捷鍵未啟用或尚未設定" }
         if skillManager.isInputLocked { return "已手動鎖定快捷鍵" }
         if pausesOutsideGame { return "遊戲不在前景：已暫停快捷鍵" }
+        if skillManager.isEditingVoiceAlerts { return "設定中：已暫停快捷鍵" }
+        if !keyMonitor.isMonitoring { return "監聽已停止：點擊授權或重試" }
         return "監聽中：點擊重新連線"
+    }
+
+    private var hasShortcuts: Bool {
+        skillManager.skills.contains { $0.isEnabled && !$0.key.isEmpty }
+    }
+
+    private var shouldListen: Bool {
+        KeyMonitor.shouldListen(enabled: isTimerWindowVisible && globalShortcutsEnabled,
+            locked: skillManager.isInputLocked, foregroundAllowed: !pausesOutsideGame,
+            busy: skillManager.isEditingVoiceAlerts, hasShortcuts: hasShortcuts)
+    }
+
+    private func syncKeyboard(requestPermission: Bool = false) {
+        if shouldListen {
+            keyMonitor.startMonitoring(automaticallyReconnect: true, requestPermission: requestPermission)
+        } else {
+            keyMonitor.stopMonitoring()
+        }
     }
     
     private func updateWindowSize() {
@@ -152,18 +190,19 @@ struct ContentView: View {
             .help(skillManager.isInputLocked ? "已鎖定：點擊解鎖快捷鍵" : "未鎖定：點擊鎖定快捷鍵")
             .buttonStyle(.plain)
             
-            if keyMonitor.permissionError {
+            if shouldListen && keyMonitor.permissionError {
                 Button(action: reconnectKeyboard) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.red)
                         .font(.system(size: 14 * uiScale))
                 }
-                .help("權限錯誤：點擊重試")
+                .help("點擊授權「輸入監控」或重新連線")
                 .buttonStyle(.plain)
             } else {
                 Button(action: reconnectKeyboard) {
                     Circle()
-                        .fill(!keyMonitor.isMonitoring ? Color.gray : (pausesOutsideGame || skillManager.isInputLocked ? Color.orange : Color.green))
+                        .fill(globalShortcutsEnabled && hasShortcuts && !shouldListen ? Color.orange :
+                                (keyMonitor.isMonitoring ? Color.green : Color.gray))
                         .frame(width: 8 * uiScale, height: 8 * uiScale)
                         .padding(3 * uiScale)
                         .contentShape(Rectangle())
@@ -204,7 +243,7 @@ struct ContentView: View {
     }
     
     private func reconnectKeyboard() {
-        keyMonitor.startMonitoring(automaticallyReconnect: true)
+        syncKeyboard(requestPermission: true)
     }
 
     private var skillListView: some View {

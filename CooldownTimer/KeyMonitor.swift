@@ -7,6 +7,9 @@ class KeyMonitor: ObservableObject {
     private var runLoopSource: CFRunLoopSource?
     private var healthTimer: Timer?
     private var modifierFlags: CGEventFlags = []
+    private var localMonitor: Any?
+    private var generation = 0
+    var acceptsGlobalEvent: (() -> Bool)?
 
     struct KeyEvent: Equatable {
         let key: String
@@ -19,11 +22,27 @@ class KeyMonitor: ObservableObject {
     
     init() {}
     
-    func startMonitoring(automaticallyReconnect: Bool = false) {
+    static func shouldListen(enabled: Bool, locked: Bool, foregroundAllowed: Bool, busy: Bool, hasShortcuts: Bool) -> Bool {
+        enabled && !locked && foregroundAllowed && !busy && hasShortcuts
+    }
+
+    func startRecording() {
+        stopMonitoring()
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            guard let self, let cgEvent = event.cgEvent else { return event }
+            let key = event.type == .flagsChanged ? self.newlyPressedModifier(from: cgEvent.flags)
+                : self.keyCodeToString(keyCode: Int(event.keyCode))
+            guard let key else { return event }
+            self.publish(key)
+            return nil
+        }
+    }
+
+    func startMonitoring(automaticallyReconnect: Bool = false, requestPermission: Bool = false) {
         stopMonitoring()
 
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        let accessEnabled = AXIsProcessTrustedWithOptions(options)
+        let accessEnabled = CGPreflightListenEventAccess() ||
+            (requestPermission && CGRequestListenEventAccess())
         
         if !accessEnabled {
             updateState(isMonitoring: false, permissionError: true)
@@ -98,6 +117,7 @@ class KeyMonitor: ObservableObject {
     }
 
     private func handleKeyEvent(event: CGEvent, type: CGEventType) {
+        guard acceptsGlobalEvent?() ?? false else { return }
         let key: String?
 
         if type == .flagsChanged {
@@ -109,7 +129,13 @@ class KeyMonitor: ObservableObject {
 
         guard let key else { return }
 
-        DispatchQueue.main.async {
+        publish(key)
+    }
+
+    private func publish(_ key: String) {
+        let generation = self.generation
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == generation else { return }
             self.lastKeyEvent = KeyEvent(key: key, timestamp: Date())
         }
     }
@@ -164,6 +190,11 @@ class KeyMonitor: ObservableObject {
     }
     
     func stopMonitoring(updateState shouldUpdateState: Bool = true) {
+        generation += 1
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            self.localMonitor = nil
+        }
         healthTimer?.invalidate()
         healthTimer = nil
         if let eventTap = eventTap {
@@ -183,12 +214,14 @@ class KeyMonitor: ObservableObject {
         modifierFlags = []
 
         if shouldUpdateState {
-            updateState(isMonitoring: false, permissionError: permissionError)
+            updateState(isMonitoring: false, permissionError: false)
         }
     }
 
     private func updateState(isMonitoring: Bool, permissionError: Bool) {
-        DispatchQueue.main.async {
+        let generation = self.generation
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == generation else { return }
             self.isMonitoring = isMonitoring
             self.permissionError = permissionError
         }

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
     @AppStorage(SkillManager.countdownToneVolumeKey) private var countdownToneVolume = CountdownTone.defaultVolume
     @AppStorage(SkillManager.foregroundOnlyKey) private var foregroundOnly = false
+    @AppStorage("globalShortcutsEnabled") private var globalShortcutsEnabled = true
     @AppStorage(SkillManager.gameBundleKey) private var gameBundle = ""
     @AppStorage(SkillManager.gameNameKey) private var gameName = ""
     @State private var runningGames: [GameOption] = []
@@ -177,10 +178,7 @@ struct SettingsView: View {
             }
             stopRecordingKey()
         }
-        .onChange(of: inputMonitor.permissionError) { failed in
-            guard failed, editingSkillId != nil else { return }
-            stopRecordingKey()
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stopRecordingKey() }
         .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
         .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
         .onChange(of: countdownToneVolume) { _ in skillManager.backUpSettings() }
@@ -601,7 +599,7 @@ struct SettingsView: View {
                                 } else {
                                     editingSkillId = skill.id
                                     skillManager.isEditingVoiceAlerts = true
-                                    inputMonitor.startMonitoring()
+                                    inputMonitor.startRecording()
                                 }
                             }
                             .help(editingSkillId == skill.id ? "取消錄製快捷鍵" : "錄製快捷鍵")
@@ -749,7 +747,7 @@ struct SettingsView: View {
                 .labelsHidden()
             Divider()
             Toggle("只在遊戲前景觸發", isOn: $foregroundOnly)
-                .disabled(gameBundle.isEmpty)
+                .disabled(gameBundle.isEmpty || !globalShortcutsEnabled)
             Menu {
                 ForEach(runningGames) { game in
                     Button(game.name) {
@@ -780,6 +778,17 @@ struct SettingsView: View {
             }
             Divider()
             Toggle("自動檢查更新", isOn: Binding(
+            HStack {
+                Toggle("全域快捷鍵", isOn: $globalShortcutsEnabled)
+                Spacer()
+                Button("授權輸入監控…") {
+                    if !CGRequestListenEventAccess(),
+                       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .disabled(!globalShortcutsEnabled || !skillManager.skills.contains { $0.isEnabled && !$0.key.isEmpty })
+            }
                 get: { updates.automaticallyChecks },
                 set: { updates.setAutomaticallyChecks($0) }
             ))
@@ -965,7 +974,7 @@ private struct NewSkillEditor: View {
                             } else {
                                 focusesName = false
                                 recordsKey = true
-                                monitor.startMonitoring()
+                                monitor.startRecording()
                             }
                         }
                     }
@@ -1022,8 +1031,9 @@ private struct NewSkillEditor: View {
         .frame(width: 360)
         .onAppear { focusesName = true }
         .onDisappear { monitor.stopMonitoring() }
-        .onChange(of: monitor.permissionError) { failed in
-            if failed { recordsKey = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            recordsKey = false
+            monitor.stopMonitoring()
         }
         .onChange(of: monitor.lastKeyEvent) { event in
             guard recordsKey, !event.key.isEmpty else { return }
