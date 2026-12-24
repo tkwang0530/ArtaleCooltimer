@@ -8,7 +8,7 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v2.0.2 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v2.0.2/CooldownTimer-2.0.2-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
@@ -21,6 +21,11 @@
 維護者：推送版本標籤會執行 **Package macOS release**，也可針對標籤手動重跑。取出 `macOS-release-files`，原樣附到對應 Release，勿重新打包替換。工作流程只建置並產生證明，不會自動發布。
 
 ### 更新紀錄
+
+#### v2.0.3
+
+- 設定頁新增四種大小：標準 100%、舒適 115%、放大 130%、特大 145%。文字、圖示和操作控制項一起縮放，重開 App 後保留選擇。
+- 在「浮窗與快捷鍵」內，設定頁與浮窗的大小可分開調整。
 
 #### v2.0.2
 
