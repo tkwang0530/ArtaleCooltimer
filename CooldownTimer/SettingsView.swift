@@ -799,6 +799,20 @@ struct SettingsView: View {
                     Text(option.title).tag(option)
                 }
             }
+            if voice != .system {
+                if !KokoroSpeech.isInstalled {
+                    Label("Kokoro 語音包未安裝，暫用 macOS 內建女聲", systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if skillManager.isPreparingVoice {
+                    ProgressView("正在準備語音…").controlSize(.small)
+                } else if skillManager.voicePreparationFailed {
+                    Label("無法準備 Kokoro 語音，暫用 macOS 內建女聲", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Label("Kokoro 語音包已就緒", systemImage: "checkmark.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             VStack(alignment: .leading, spacing: 7) {
                 Text("語速").font(.headline)
                 Picker("語速", selection: $voiceSpeed) {
