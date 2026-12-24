@@ -192,7 +192,7 @@ class SkillManager: ObservableObject {
         
         let requestedKey = canonicalKey(key)
         guard !requestedKey.isEmpty else { return }
-        let indices = skills.indices.filter { canonicalKey(skills[$0].key) == requestedKey }
+        let indices = skills.indices.filter { skills[$0].isEnabled && canonicalKey(skills[$0].key) == requestedKey }
         
         for index in indices {
             startCountdown(at: index)
@@ -210,6 +210,7 @@ class SkillManager: ObservableObject {
     }
 
     private func startCountdown(at index: Int) {
+        guard skills[index].isEnabled else { return }
         let id = skills[index].id
         timers[id]?.invalidate()
         skills[index].isAwaitingShortcut = false
@@ -219,6 +220,20 @@ class SkillManager: ObservableObject {
         timers[id] = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.updateSkillTimer(id: id)
         }
+    }
+
+    func setTimerEnabled(_ enabled: Bool, id: UUID) {
+        guard let index = skills.firstIndex(where: { $0.id == id }), skills[index].isEnabled != enabled else { return }
+        var skill = skills[index]
+        skill.isEnabled = enabled
+        if !enabled {
+            timers.removeValue(forKey: id)?.invalidate()
+            skill.isActive = false
+            skill.remainingTime = 0
+            skill.isAwaitingShortcut = false
+        }
+        skills[index] = skill
+        saveSkills()
     }
     
     private func updateSkillTimer(id: UUID) {

@@ -245,6 +245,40 @@ struct SettingsView: View {
         .background { Rectangle().fill(.bar).ignoresSafeArea() }
     }
 
+    private func profileRow(_ profile: TimerProfile) -> some View {
+        let index = skillManager.profiles.firstIndex { $0.id == profile.id } ?? 0
+        let count = skillManager.profiles.count
+        let prefix = "ArtaleCooltimer:profile:"
+        return HStack(spacing: 2) {
+            if count > 1 { dragHandle(prefix + profile.id.uuidString, width: 18) }
+            sidebarButton(profile.name, symbol: "folder", selected: page == .timers && profile.id == skillManager.activeProfileID) {
+                if page != .timers || profile.id != skillManager.activeProfileID { navigate(.timers) }
+                skillManager.selectProfile(profile.id)
+            }
+        }
+        .background(dropTarget == profile.id ? Color.accentColor.opacity(0.12) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { items, _ in
+            dropTarget = nil
+            guard let source = draggedID(items, prefix: prefix) else { return false }
+            return skillManager.moveProfile(source, to: profile.id)
+        } isTargeted: { updateDropTarget(profile.id, targeted: $0) }
+        .contextMenu {
+            Button("重新命名…") { openProfileEditor(.rename(profile)) }
+            Button("上移") { moveProfileOneStep(profile.id, offset: -1) }.disabled(index == 0)
+            Button("下移") { moveProfileOneStep(profile.id, offset: 1) }.disabled(index == count - 1)
+        }
+        .accessibilityAction(named: Text("上移")) { moveProfileOneStep(profile.id, offset: -1) }
+        .accessibilityAction(named: Text("下移")) { moveProfileOneStep(profile.id, offset: 1) }
+    }
+
+    private func moveProfileOneStep(_ id: UUID, offset: Int) {
+        guard let index = skillManager.profiles.firstIndex(where: { $0.id == id }),
+              skillManager.profiles.indices.contains(index + offset) else { return }
+        _ = skillManager.moveProfile(id, to: skillManager.profiles[index + offset].id)
+    }
+
     private func sidebarHeading(_ title: String) -> some View {
         Text(title)
             .font(.caption.weight(.semibold))
@@ -415,6 +449,7 @@ struct SettingsView: View {
         return HStack(spacing: 3) {
             dragHandle(dragPrefix + skill.id.uuidString, width: 24)
             timerRow(skill)
+            timerEnableSwitch(skill)
         }
         .background(dropTarget == skill.id ? Color.accentColor.opacity(0.12) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 6))
@@ -432,6 +467,30 @@ struct SettingsView: View {
         }
         .accessibilityAction(named: Text("上移")) { moveOneStep(skill.id, offset: -1) }
         .accessibilityAction(named: Text("下移")) { moveOneStep(skill.id, offset: 1) }
+    }
+
+    private func timerEnableSwitch(_ skill: Skill) -> some View {
+        let enabled = skill.isEnabled
+        let action = enabled ? "停用" : "重新啟用"
+        return Button {
+            skillManager.setTimerEnabled(!enabled, id: skill.id)
+        } label: {
+            Capsule()
+                .strokeBorder(lineWidth: 1.5)
+                .frame(width: 22, height: 12)
+                .overlay(alignment: enabled ? .trailing : .leading) {
+                    Circle()
+                        .frame(width: 6, height: 6)
+                        .padding(.horizontal, 4)
+                }
+                .foregroundStyle(enabled ? Color.green : Color.orange)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(action + skill.name)
+        .accessibilityLabel(action + skill.name)
+        .accessibilityValue(enabled ? "已啟用" : "已停用")
     }
 
     private func dragHandle(_ payload: String, width: CGFloat) -> some View {
@@ -577,7 +636,7 @@ struct SettingsView: View {
                         Text("等待確認").tag(Skill.EndMode.reminder)
                     }
                     .labelsHidden()
-                    if skill.endMode == .reminder {
+                    if skill.isEnabled && skill.endMode == .reminder {
                         Text(reminderConfirmationHint(for: skill))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -586,8 +645,6 @@ struct SettingsView: View {
                 }
 
                 Divider()
-                Toggle("顯示於浮窗", isOn: setting(skill, \.isVisible))
-                    .help("隱藏浮窗卡片不會停用已設定的快捷鍵。")
                 Toggle("語音提醒", isOn: setting(skill, \.voiceAlertsEnabled))
                 Button {
                     stopRecordingKey()
@@ -608,7 +665,7 @@ struct SettingsView: View {
                         Label(skill.isAwaitingShortcut && skill.key.isEmpty ? "確認並重新倒數" : "試跑",
                               systemImage: "play.fill")
                     }
-                    .disabled(skill.isAwaitingShortcut && !skill.key.isEmpty)
+                    .disabled(!skill.isEnabled || (skill.isAwaitingShortcut && !skill.key.isEmpty))
                     .help(skill.isAwaitingShortcut && !skill.key.isEmpty ? "請按原快捷鍵確認" : "立即啟動此計時器")
                     Spacer()
                     Button(role: .destructive) {
@@ -632,8 +689,7 @@ struct SettingsView: View {
 
     private func reminderConfirmationHint(for skill: Skill) -> String {
         if !skill.key.isEmpty { return "時間到後，按「\(skill.key)」重新倒數。" }
-        if skill.isVisible { return "時間到後，可在浮窗確認並重新倒數。" }
-        return "時間到後，可在此頁確認並重新倒數。"
+        return "時間到後，可在浮窗確認並重新倒數。"
     }
 
     private func commonPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

@@ -27,6 +27,10 @@ struct Skill: Identifiable, Codable {
     var remainingTime: Double
     var isActive: Bool
     var isVisible: Bool = true
+    var isEnabled: Bool {
+        get { isVisible }
+        set { isVisible = newValue }
+    }
     private(set) var repeatsWhenFinished = false
     private(set) var expirationReminderEnabled = false
     var isAwaitingShortcut = false

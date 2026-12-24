@@ -22,19 +22,19 @@ struct ContentView: View {
     }
 
     private var showsNotes: Bool {
-        skillManager.skills.contains { $0.isVisible && !$0.displayNote.isEmpty }
+        skillManager.skills.contains { $0.isEnabled && !$0.displayNote.isEmpty }
     }
     
     var body: some View {
         VStack(spacing: 0) {
             headerView
-            if skillManager.skills.contains(where: \.isVisible) {
+            if skillManager.skills.contains(where: \.isEnabled) {
                 skillListView
             } else {
                 Button {
                     showSettings()
                 } label: {
-                    Label(skillManager.needsStarterChoice ? "選擇第一套配置" : "沒有顯示中的計時器", systemImage: "gearshape")
+                    Label(skillManager.needsStarterChoice ? "選擇第一套配置" : "沒有啟用的計時器", systemImage: "gearshape")
                         .font(.system(size: 13 * uiScale))
                         .foregroundStyle(.white)
                 }
@@ -70,7 +70,7 @@ struct ContentView: View {
         .onChange(of: uiScale) { _ in
             updateWindowSize()
         }
-        .onChange(of: skillManager.skills.filter { $0.isVisible }.count) { _ in
+        .onChange(of: skillManager.skills.filter(\.isEnabled).count) { _ in
             updateWindowSize()
         }
         .onChange(of: showsNotes) { _ in
@@ -93,7 +93,7 @@ struct ContentView: View {
         if let window = mainTimerWindow() {
             let headerBaseWidth: CGFloat = 285 * uiScale
             
-            let visibleSkillsCount = CGFloat(skillManager.skills.filter { $0.isVisible }.count)
+            let visibleSkillsCount = CGFloat(skillManager.skills.filter(\.isEnabled).count)
             let skillsWidth = (visibleSkillsCount * SkillRow.width
                 + max(0, visibleSkillsCount - 1) * tileSpacing
                 + 2 * horizontalPadding) * uiScale
@@ -210,7 +210,7 @@ struct ContentView: View {
     private var skillListView: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: tileSpacing * uiScale) {
-                ForEach(skillManager.skills.filter { $0.isVisible }) { skill in
+                ForEach(skillManager.skills.filter(\.isEnabled)) { skill in
                     SkillRow(skill: skill, scale: uiScale, showsNotes: showsNotes) {
                         skillManager.startWithoutShortcut(id: skill.id)
                     }
