@@ -103,7 +103,7 @@ struct SettingsView: View {
         .sheet(isPresented: $showsNewSkill, onDismiss: {
             skillManager.isEditingVoiceAlerts = false
         }) {
-            NewSkillEditor { skill in
+            NewSkillEditor(shortcutTargets: skillManager.shortcutTargets(for:)) { skill in
                 skillManager.addSkill(skill)
                 selectSkill(skill.id)
             }
@@ -560,7 +560,9 @@ struct SettingsView: View {
     }
 
     private func timerInspector(_ skill: Skill, compact: Bool) -> some View {
-        ScrollView {
+        let awaitsShortcut = skill.isAwaitingShortcut && !skill.key.isEmpty
+        let runRestriction = !skill.isEnabled ? "重新啟用後可試跑" : awaitsShortcut ? "請按原快捷鍵確認" : nil
+        return ScrollView {
             VStack(alignment: .leading, spacing: 13) {
                 if compact {
                     Button {
@@ -574,11 +576,19 @@ struct SettingsView: View {
                     iconMenu(data: skill.iconData, skillID: skill.id)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("計時器設定").font(.caption).foregroundStyle(.secondary)
-                        Text(skill.name.isEmpty ? "未命名" : skill.name)
-                            .font(.title3.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                inspectorTitle(skill)
+                                if !skill.isEnabled { disabledTimerBadge }
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                inspectorTitle(skill)
+                                if !skill.isEnabled { disabledTimerBadge }
+                            }
+                        }
                     }
                 }
+                SkillIconSpecs()
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("名稱").font(.callout.weight(.medium))
@@ -618,9 +628,10 @@ struct SettingsView: View {
                 }
                 if editingSkillId == skill.id {
                     Text("請按下要使用的快捷鍵").font(.caption).foregroundStyle(.secondary)
-                } else if inputMonitor.permissionError {
-                    Text("無法錄製快捷鍵：請確認輔助使用與輸入監控權限。")
-                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ShortcutSharingHint(key: skill.key,
+                                        targets: skillManager.shortcutTargets(for: skill.key).map(\.name),
+                                        selectedIsDisabled: !skill.isEnabled)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("備註").font(.callout.weight(.medium))
@@ -663,8 +674,8 @@ struct SettingsView: View {
                         Label(skill.isAwaitingShortcut && skill.key.isEmpty ? "確認並重新倒數" : "試跑",
                               systemImage: "play.fill")
                     }
-                    .disabled(!skill.isEnabled || (skill.isAwaitingShortcut && !skill.key.isEmpty))
-                    .help(skill.isAwaitingShortcut && !skill.key.isEmpty ? "請按原快捷鍵確認" : "立即啟動此計時器")
+                    .disabled(runRestriction != nil)
+                    .help(runRestriction ?? "立即啟動此計時器")
                     Spacer()
                     Button(role: .destructive) {
                         stopRecordingKey()
@@ -678,11 +689,32 @@ struct SettingsView: View {
                     .help("刪除此計時器")
                     .accessibilityLabel("刪除\(skill.name)")
                 }
+                if let runRestriction {
+                    Text(runRestriction)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .textFieldStyle(.roundedBorder)
             .padding(16)
         }
         .id(skill.id)
+    }
+
+    private func inspectorTitle(_ skill: Skill) -> some View {
+        Text(skill.name.isEmpty ? "未命名" : skill.name)
+            .font(.title3.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var disabledTimerBadge: some View {
+        Text("已停用")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+            .fixedSize()
     }
 
     private func reminderConfirmationHint(for skill: Skill) -> String {
@@ -746,6 +778,17 @@ struct SettingsView: View {
             Slider(value: $uiScale, in: SettingsBackup.scaleRange, step: 0.1) { Text("介面縮放") }
                 .labelsHidden()
             Divider()
+            HStack {
+                Toggle("全域快捷鍵", isOn: $globalShortcutsEnabled)
+                Spacer()
+                Button("授權輸入監控…") {
+                    if !CGRequestListenEventAccess(),
+                       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .disabled(!globalShortcutsEnabled || !skillManager.skills.contains { $0.isEnabled && !$0.key.isEmpty })
+            }
             Toggle("只在遊戲前景觸發", isOn: $foregroundOnly)
                 .disabled(gameBundle.isEmpty || !globalShortcutsEnabled)
             Menu {
@@ -778,17 +821,6 @@ struct SettingsView: View {
             }
             Divider()
             Toggle("自動檢查更新", isOn: Binding(
-            HStack {
-                Toggle("全域快捷鍵", isOn: $globalShortcutsEnabled)
-                Spacer()
-                Button("授權輸入監控…") {
-                    if !CGRequestListenEventAccess(),
-                       let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .disabled(!globalShortcutsEnabled || !skillManager.skills.contains { $0.isEnabled && !$0.key.isEmpty })
-            }
                 get: { updates.automaticallyChecks },
                 set: { updates.setAutomaticallyChecks($0) }
             ))
@@ -921,7 +953,35 @@ struct SettingsView: View {
     
 }
 
+private struct ShortcutSharingHint: View {
+    let key: String
+    let targets: [String]
+    var selectedIsDisabled = false
+
+    var body: some View {
+        if !key.isEmpty && targets.count >= (selectedIsDisabled ? 1 : 2) {
+            let names = targets.map { $0.isEmpty ? "未命名" : $0 }.joined(separator: "、")
+            let verb = targets.count > 1 ? "會一起觸發" : "會觸發"
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("按「\(key)」\(verb)：\(names)")
+                    if selectedIsDisabled { Text("此計時器已停用，不會觸發。").foregroundStyle(.secondary) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "keyboard")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
 private struct NewSkillEditor: View {
+    let shortcutTargets: (String) -> [Skill]
     let onAdd: (Skill) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var monitor = KeyMonitor()
@@ -980,20 +1040,23 @@ private struct NewSkillEditor: View {
                     }
                     GridRow {
                         Text("圖示")
-                        HStack {
-                            if let iconData {
-                                SkillIcon(data: iconData, size: 22, cornerRadius: 3).equatable()
-                            }
-                            Menu {
-                                Button(iconData == nil ? "選擇圖示…" : "替換圖示…") { choosesIcon = true }
-                                if iconData != nil {
-                                    Button("移除圖示", role: .destructive) { iconData = nil }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                if let iconData {
+                                    SkillIcon(data: iconData, size: 22, cornerRadius: 3).equatable()
                                 }
-                            } label: {
-                                Image(systemName: "photo")
+                                Menu {
+                                    Button(iconData == nil ? "選擇圖示…" : "替換圖示…") { choosesIcon = true }
+                                    if iconData != nil {
+                                        Button("移除圖示", role: .destructive) { iconData = nil }
+                                    }
+                                } label: {
+                                    Image(systemName: "photo")
+                                }
+                                .fixedSize()
+                                .accessibilityLabel("計時器圖示")
                             }
-                            .fixedSize()
-                            .accessibilityLabel("計時器圖示")
+                            SkillIconSpecs()
                         }
                     }
                     GridRow {
@@ -1013,6 +1076,14 @@ private struct NewSkillEditor: View {
                     }
                 }
                 .padding(.top, 8)
+                if !recordsKey {
+                    let existing = shortcutTargets(key)
+                    if !existing.isEmpty {
+                        let draftName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        ShortcutSharingHint(key: key,
+                                            targets: existing.map(\.name) + [draftName.isEmpty ? "新計時器" : draftName])
+                    }
+                }
             }
 
             HStack {

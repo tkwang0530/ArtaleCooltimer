@@ -54,5 +54,24 @@ struct Checks {
         precondition(restored.skills[0].isActive)
         print("PASS: timer and profile reorder, visible order, persistence, running countdown")
         print("PASS: disabled timers, settings preserved, re-enable and other timers unaffected")
+
+        let peer = Skill(name: "peer", key: "A", cooldown: 20)
+        let disabledPeer = Skill(name: "disabled", key: "A", cooldown: 10, isVisible: false)
+        let alias = Skill(name: "alias", key: "Ins", cooldown: 10)
+        let unassigned = Skill(name: "unassigned", key: "", cooldown: 10)
+        for skill in [peer, disabledPeer, alias, unassigned] { restored.addSkill(skill) }
+        precondition(restored.shortcutTargets(for: "A").map(\.id) == [a.id, peer.id])
+        precondition(restored.shortcutTargets(for: "").isEmpty)
+        precondition(restored.shortcutTargets(for: "Help").map(\.id) == [alias.id])
+        restored.resetAllCooldowns()
+        restored.testCountdown(id: peer.id)
+        precondition(restored.skills.filter(\.isActive).map(\.id) == [peer.id])
+        restored.triggerSkill(withKey: "A")
+        precondition(restored.skills.filter(\.isActive).map(\.id) == [a.id, peer.id])
+        restored.setTimerEnabled(false, id: peer.id)
+        precondition(restored.shortcutTargets(for: "A").map(\.id) == [a.id])
+        restored.selectProfile(first)
+        precondition(restored.shortcutTargets(for: "A").isEmpty)
+        print("PASS: shared shortcut targets, disabled exclusion, legacy aliases, profile isolation, and single-timer trial")
     }
 }

@@ -190,13 +190,19 @@ class SkillManager: ObservableObject {
                                   gameBundle: defaults.string(forKey: Self.gameBundleKey) ?? "",
                                   foregroundBundle: foregroundBundle) else { return }
         
-        let requestedKey = canonicalKey(key)
-        guard !requestedKey.isEmpty else { return }
-        let indices = skills.indices.filter { skills[$0].isEnabled && canonicalKey(skills[$0].key) == requestedKey }
-        
-        for index in indices {
+        for index in shortcutTargetIndices(for: key) {
             startCountdown(at: index)
         }
+    }
+
+    func shortcutTargets(for key: String) -> [Skill] {
+        shortcutTargetIndices(for: key).map { skills[$0] }
+    }
+
+    private func shortcutTargetIndices(for key: String) -> [Int] {
+        let requestedKey = canonicalKey(key)
+        guard !requestedKey.isEmpty else { return [] }
+        return skills.indices.filter { skills[$0].isEnabled && canonicalKey(skills[$0].key) == requestedKey }
     }
 
     func testCountdown(id: UUID) {
