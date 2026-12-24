@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var page = SettingsPage.timers
     @State private var selectedSkillID: UUID?
     @State private var showsCompactDetail = false
+    @State private var dropTarget: UUID?
     @State private var showsNewSkill = false
 
     private enum SettingsPage: Hashable {
@@ -228,15 +229,7 @@ struct SettingsView: View {
                     }
                 }
                 ForEach(skillManager.profiles) { profile in
-                    sidebarButton(profile.name, symbol: "folder", selected: page == .timers && profile.id == skillManager.activeProfileID) {
-                        if page != .timers || profile.id != skillManager.activeProfileID {
-                            navigate(.timers)
-                        }
-                        skillManager.selectProfile(profile.id)
-                    }
-                    .contextMenu {
-                        Button("重新命名…") { openProfileEditor(.rename(profile)) }
-                    }
+                    profileRow(profile)
                 }
                 sidebarButton("新增配置", symbol: "plus", selected: false) {
                     navigate(.timers)
@@ -348,13 +341,15 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity)
                 Spacer()
             } else {
-                List {
-                    ForEach(skillManager.skills) { skill in
-                        timerRow(skill)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(skillManager.skills) { skill in
+                            reorderableRow(skill)
+                            Divider()
+                        }
                     }
-                    .onMove(perform: skillManager.move)
+                    .padding(.horizontal, 12)
                 }
-                .listStyle(.plain)
                 .id(skillManager.activeProfileID)
             }
 
@@ -413,9 +408,61 @@ struct SettingsView: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
+    private func reorderableRow(_ skill: Skill) -> some View {
+        let index = skillManager.skills.firstIndex { $0.id == skill.id } ?? 0
+        let profile = skillManager.activeProfileID
+        let dragPrefix = "ArtaleCooltimer:" + (profile?.uuidString ?? "") + ":"
+        return HStack(spacing: 3) {
+            dragHandle(dragPrefix + skill.id.uuidString, width: 24)
+            timerRow(skill)
+        }
+        .background(dropTarget == skill.id ? Color.accentColor.opacity(0.12) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { items, _ in
+            dropTarget = nil
+            guard skillManager.activeProfileID == profile, let source = draggedID(items, prefix: dragPrefix) else { return false }
+            return skillManager.moveTimer(source, to: skill.id)
+        } isTargeted: { updateDropTarget(skill.id, targeted: $0) }
+        .contextMenu {
+            Button("上移") { moveOneStep(skill.id, offset: -1) }
+                .disabled(index == 0)
+            Button("下移") { moveOneStep(skill.id, offset: 1) }
+                .disabled(index == skillManager.skills.count - 1)
+        }
+        .accessibilityAction(named: Text("上移")) { moveOneStep(skill.id, offset: -1) }
+        .accessibilityAction(named: Text("下移")) { moveOneStep(skill.id, offset: 1) }
+    }
+
+    private func dragHandle(_ payload: String, width: CGFloat) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .foregroundStyle(.secondary)
+            .frame(width: width, height: 30)
+            .contentShape(Rectangle())
+            .draggable(payload)
+            .help("拖曳以調整順序")
+            .accessibilityLabel("拖曳排序")
+    }
+
+    private func draggedID(_ items: [String], prefix: String) -> UUID? {
+        guard let item = items.first, item.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(item.dropFirst(prefix.count)))
+    }
+
+    private func updateDropTarget(_ id: UUID, targeted: Bool) {
+        if targeted { dropTarget = id }
+        else if dropTarget == id { dropTarget = nil }
+    }
+
+    private func moveOneStep(_ id: UUID, offset: Int) {
+        guard let index = skillManager.skills.firstIndex(where: { $0.id == id }),
+              skillManager.skills.indices.contains(index + offset) else { return }
+        _ = skillManager.moveTimer(id, to: skillManager.skills[index + offset].id)
+    }
+
     private func timerSummary(_ skill: Skill) -> String {
         var labels: [String] = []
-        if !skill.isVisible { labels.append("浮窗隱藏") }
+        if !skill.isEnabled { labels.append("已停用") }
         if skill.voiceAlertsEnabled { labels.append("語音") }
         if skill.endMode == .reminder { labels.append("等確認") }
         if skill.endMode == .repeatCountdown { labels.append("循環") }

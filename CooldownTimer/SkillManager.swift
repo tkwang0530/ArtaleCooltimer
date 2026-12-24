@@ -162,6 +162,15 @@ class SkillManager: ObservableObject {
         saveSkills()
     }
 
+    func moveProfile(_ source: UUID, to target: UUID) -> Bool {
+        guard source != target,
+              let from = profiles.firstIndex(where: { $0.id == source }),
+              let to = profiles.firstIndex(where: { $0.id == target }) else { return false }
+        profiles.move(fromOffsets: IndexSet(integer: from), toOffset: to + (from < to ? 1 : 0))
+        saveSkills()
+        return true
+    }
+
     func deleteProfile(_ id: UUID) {
         guard profiles.count > 1, let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         if activeProfileID == id {
@@ -354,6 +363,14 @@ class SkillManager: ObservableObject {
     func move(from source: IndexSet, to destination: Int) {
         skills.move(fromOffsets: source, toOffset: destination)
         saveSkills()
+    }
+
+    func moveTimer(_ source: UUID, to target: UUID) -> Bool {
+        guard source != target,
+              let from = skills.firstIndex(where: { $0.id == source }),
+              let to = skills.firstIndex(where: { $0.id == target }) else { return false }
+        move(from: IndexSet(integer: from), to: to + (from < to ? 1 : 0))
+        return true
     }
     
     func save() {
