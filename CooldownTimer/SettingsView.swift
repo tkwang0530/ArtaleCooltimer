@@ -53,6 +53,7 @@ struct SettingsView: View {
     @AppStorage(SettingsPageScale.storageKey) private var pageScale = SettingsPageScale.standard
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
     @AppStorage(VoiceAlertSpeed.storageKey) private var voiceSpeed = VoiceAlertSpeed.standard
+    @AppStorage(AlertVoice.storageKey) private var voice = AlertVoice.xiaoxiao
     @AppStorage(SkillManager.countdownToneKey) private var countdownTone = CountdownTone.soft
     @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
     @AppStorage(SkillManager.countdownToneVolumeKey) private var countdownToneVolume = CountdownTone.defaultVolume
@@ -231,6 +232,8 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stopRecordingKey() }
         .onChange(of: uiScale) { _ in skillManager.backUpSettings() }
         .onChange(of: voiceVolume) { _ in skillManager.backUpSettings() }
+        .onChange(of: voice) { _ in skillManager.prepareVoiceAlerts() }
+        .onChange(of: voiceSpeed) { _ in skillManager.prepareVoiceAlerts() }
         .onChange(of: countdownToneVolume) { _ in skillManager.backUpSettings() }
         .onChange(of: skillManager.activeProfileID) { _ in
             selectedSkillID = nil
@@ -791,6 +794,11 @@ struct SettingsView: View {
 
     private var soundControls: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Picker("提醒人聲", selection: $voice) {
+                ForEach(AlertVoice.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
             VStack(alignment: .leading, spacing: 7) {
                 Text("語速").font(.headline)
                 Picker("語速", selection: $voiceSpeed) {

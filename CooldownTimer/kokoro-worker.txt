@@ -1,0 +1,29 @@
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from kokoro import KPipeline
+
+voice, speed, manifest = sys.argv[1:]
+assert voice in {"zf_xiaoxiao", "zf_xiaoyi", "zm_yunxi"}
+pipeline = KPipeline(lang_code="z", repo_id="hexgrad/Kokoro-82M", device="cpu")
+
+for item in json.loads(Path(manifest).read_text(encoding="utf-8")):
+    dest = Path(item["path"])
+    chunks = [result.audio.detach().cpu().numpy()
+              for result in pipeline(item["text"], voice=voice, speed=float(speed))
+              if result.audio is not None and len(result.audio)]
+    if not chunks:
+        continue
+    with tempfile.NamedTemporaryFile(dir=dest.parent, suffix=".wav", delete=False) as temp:
+        filename = temp.name
+    try:
+        sf.write(filename, np.concatenate(chunks), 24000, subtype="PCM_16")
+        os.replace(filename, dest)
+    finally:
+        if os.path.exists(filename):
+            os.unlink(filename)

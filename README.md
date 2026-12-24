@@ -22,6 +22,12 @@ macOS 多計時器工具，適合追蹤 Artale 技能冷卻，也可用於專注
 
 ### 更新紀錄
 
+#### Kokoro 語音包（開發測試）
+
+在「聲音」可以選 Xiaoxiao（預設）、Xiaoyi、Yunxi 或 macOS 內建女聲，以及慢、標準、快三段語速。Kokoro 語音包需先安裝；未安裝或提醒未合成完成時，使用 macOS 內建女聲，不延遲提醒。
+
+安裝 [uv](https://docs.astral.sh/uv/getting-started/installation/) 後，從專案執行 `bash scripts/install-kokoro-voice.sh`，完成後重開 App。安裝會下載 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（Apache 2.0）和本機推論依賴；App 不會把自訂提醒文案上傳。
+
 #### v2.0.3
 
 - 設定頁新增四種大小：標準 100%、舒適 115%、放大 130%、特大 145%。文字、圖示和操作控制項一起縮放，重開 App 後保留選擇。

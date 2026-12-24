@@ -56,6 +56,10 @@ class SkillManager: ObservableObject {
     private let backupURL: URL?
     private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
+    private var renderedSpeech: AVAudioPlayer?
+    private var voicePreparation: Task<Void, Never>?
+    @Published private(set) var isPreparingVoice = false
+    @Published private(set) var voicePreparationFailed = false
     private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -71,6 +75,7 @@ class SkillManager: ObservableObject {
         self.backupURL = backupURL
         self.legacyBackupURL = legacyBackupURL
         loadSkills()
+        prepareVoiceAlerts()
     }
     
     private let legacyKey = "SavedSkills_v1"
@@ -78,6 +83,7 @@ class SkillManager: ObservableObject {
     
     func saveSkills() {
         backUpSettings()
+        prepareVoiceAlerts()
     }
 
     func backUpSettings() {
@@ -323,14 +329,59 @@ class SkillManager: ObservableObject {
         playCountdownTone(for: skill, previous: nil)
     }
 
+    private var selectedVoice: AlertVoice {
+        defaults.string(forKey: AlertVoice.storageKey).flatMap(AlertVoice.init(rawValue:)) ?? .xiaoxiao
+    }
+
+    private var voiceSpeed: VoiceAlertSpeed {
+        defaults.string(forKey: VoiceAlertSpeed.storageKey)
+            .flatMap(VoiceAlertSpeed.init(rawValue:)) ?? .standard
+    }
+
+    static let voicePreview = "魅惑十秒，白蛇五秒，黑雷出現。"
+
+    func prepareVoiceAlerts(extra: String? = nil, playWhenReady: Bool = false) {
+        voicePreparation?.cancel()
+        let voice = selectedVoice
+        let speed = voiceSpeed
+        voicePreparationFailed = false
+        guard voice != .system, KokoroSpeech.isInstalled else {
+            isPreparingVoice = false
+            return
+        }
+        isPreparingVoice = true
+        let messages = [extra, Self.voicePreview].compactMap { $0 } + skills.filter {
+            $0.isEnabled && $0.voiceAlertsEnabled
+        }.flatMap { skill in skill.voiceAlerts.map { $0.resolvedMessage(name: skill.name) } }
+        voicePreparation = Task { @MainActor [weak self] in
+            do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
+            let result = await KokoroSpeech.render(messages, voice: voice, speed: speed)
+            guard !Task.isCancelled, let self else { return }
+            self.isPreparingVoice = false
+            self.voicePreparationFailed = !result
+            if result, playWhenReady, let extra, self.selectedVoice == voice, self.voiceSpeed == speed {
+                self.speak(extra)
+            }
+        }
+    }
+
     private func speak(_ message: String) {
         let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
-        guard volume > 0, let alertVoice else { return }
+        guard volume > 0 else { return }
+        let voice = selectedVoice
+        let speed = voiceSpeed
+        if voice != .system, !speech.isSpeaking, renderedSpeech?.isPlaying != true,
+           let player = try? AVAudioPlayer(contentsOf: KokoroSpeech.clip(for: message, voice: voice, speed: speed)) {
+            player.volume = Float(volume)
+            if player.play() {
+                renderedSpeech = player
+                return
+            }
+        }
+        guard let alertVoice else { return }
         let utterance = AVSpeechUtterance(string: message)
         utterance.voice = alertVoice
-        let speed = defaults.string(forKey: VoiceAlertSpeed.storageKey)
-            .flatMap(VoiceAlertSpeed.init(rawValue:)) ?? .standard
         utterance.rate = speed.systemRate
         utterance.volume = Float(volume)
         speech.speak(utterance)
@@ -358,8 +409,13 @@ class SkillManager: ObservableObject {
         player.play()
     }
 
-    func previewVoiceAlert(_ message: String = "語音音量試聽") {
-        guard !message.isEmpty, !speech.isSpeaking else { return }
+    func previewVoiceAlert(_ message: String = SkillManager.voicePreview) {
+        guard !message.isEmpty, !speech.isSpeaking, renderedSpeech?.isPlaying != true else { return }
+        if selectedVoice != .system, KokoroSpeech.isInstalled, message.count <= 300,
+           !FileManager.default.fileExists(atPath: KokoroSpeech.clip(for: message, voice: selectedVoice, speed: voiceSpeed).path) {
+            prepareVoiceAlerts(extra: message, playWhenReady: true)
+            return
+        }
         speak(message)
     }
 
