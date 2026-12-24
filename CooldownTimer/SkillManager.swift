@@ -53,6 +53,7 @@ class SkillManager: ObservableObject {
     private var timers: [UUID: Timer] = [:]
     private let defaults: UserDefaults
     private let resourceBundle: Bundle
+    private let voicePackDirectory: URL
     private let backupURL: URL?
     private let legacyBackupURL: URL?
     private lazy var speech = AVSpeechSynthesizer()
@@ -60,9 +61,11 @@ class SkillManager: ObservableObject {
     private var voicePreparation: Task<Void, Never>?
     @Published private(set) var isPreparingVoice = false
     @Published private(set) var voicePreparationFailed = false
-    @Published private(set) var voicePackInstalled = KokoroSpeech.isInstalled
+    @Published private(set) var voicePackInstalled: Bool
     @Published private(set) var voicePackInstallStep: VoicePackInstallStep?
     @Published private(set) var voicePackInstallFailure: VoicePackInstallStep?
+    @Published private(set) var isRemovingVoicePack = false
+    @Published private(set) var voicePackRemovalFailed = false
     private var tonePlayers: [CountdownTone: AVAudioPlayer] = [:]
     private lazy var alertVoice: AVSpeechSynthesisVoice? = {
         let voices = AVSpeechSynthesisVoice.speechVoices()
@@ -72,11 +75,15 @@ class SkillManager: ObservableObject {
             ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }()
     
-    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil, legacyBackupURL: URL? = nil) {
+    init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil,
+         legacyBackupURL: URL? = nil, voicePackDirectory: URL? = nil) {
         self.defaults = defaults
         self.resourceBundle = resourceBundle
         self.backupURL = backupURL
         self.legacyBackupURL = legacyBackupURL
+        let root = voicePackDirectory ?? KokoroSpeech.directory
+        self.voicePackDirectory = root
+        voicePackInstalled = KokoroSpeech.isInstalled(at: root)
         loadSkills()
         prepareVoiceAlerts()
     }
@@ -344,16 +351,17 @@ class SkillManager: ObservableObject {
     static let voicePreview = "魅惑十秒，白蛇五秒，黑雷出現。"
 
     func installVoicePack() {
-        guard voicePackInstallStep == nil, !voicePackInstalled else { return }
+        guard voicePackInstallStep == nil, !voicePackInstalled, !isRemovingVoicePack else { return }
         voicePackInstallFailure = nil
+        voicePackRemovalFailed = false
         voicePackInstallStep = .tools
         Task { @MainActor in
             do {
-                try await VoicePackInstaller.install(at: KokoroSpeech.directory,
+                try await VoicePackInstaller.install(at: voicePackDirectory,
                     worker: resourceBundle.url(forResource: "kokoro-worker", withExtension: "txt")) { [weak self] step in
                     self?.voicePackInstallStep = step
                 }
-                voicePackInstalled = KokoroSpeech.isInstalled
+                voicePackInstalled = KokoroSpeech.isInstalled(at: voicePackDirectory)
                 prepareVoiceAlerts()
             } catch {
                 voicePackInstallFailure = voicePackInstallStep
@@ -362,12 +370,40 @@ class SkillManager: ObservableObject {
         }
     }
 
+    func removeVoicePack() {
+        guard voicePackInstallStep == nil, !isRemovingVoicePack, voicePackInstalled || voicePackRemovalFailed else { return }
+        isRemovingVoicePack = true
+        voicePackRemovalFailed = false
+        voicePreparation?.cancel()
+        isPreparingVoice = false
+        voicePreparationFailed = false
+        Task { @MainActor in
+            do { try await KokoroSpeech.removePack(at: voicePackDirectory) }
+            catch { voicePackRemovalFailed = true }
+            voicePackInstalled = KokoroSpeech.isInstalled(at: voicePackDirectory)
+            isRemovingVoicePack = false
+        }
+    }
+
+    func offlineVoiceStatus(for message: String) -> String? {
+        guard selectedVoice != .system, !voicePackInstalled, !message.isEmpty else { return nil }
+        return cachedVoicePlayer(for: message) != nil
+            ? "使用已合成的 Kokoro 語音"
+            : "未合成，將使用 macOS 女聲"
+    }
+
+    private func cachedVoicePlayer(for message: String) -> AVAudioPlayer? {
+        guard selectedVoice != .system else { return nil }
+        return try? AVAudioPlayer(contentsOf: KokoroSpeech.clip(for: message, voice: selectedVoice, speed: voiceSpeed,
+                                                               at: voicePackDirectory))
+    }
+
     func prepareVoiceAlerts(extra: String? = nil, playWhenReady: Bool = false) {
         voicePreparation?.cancel()
         let voice = selectedVoice
         let speed = voiceSpeed
         voicePreparationFailed = false
-        guard voice != .system, KokoroSpeech.isInstalled else {
+        guard voice != .system, voicePackInstalled, !isRemovingVoicePack else {
             isPreparingVoice = false
             return
         }
@@ -375,9 +411,11 @@ class SkillManager: ObservableObject {
         let messages = [extra, Self.voicePreview].compactMap { $0 } + skills.filter {
             $0.isEnabled && $0.voiceAlertsEnabled
         }.flatMap { skill in skill.voiceAlerts.map { $0.resolvedMessage(name: skill.name) } }
+        let directory = voicePackDirectory
+        let worker = resourceBundle.url(forResource: "kokoro-worker", withExtension: "txt")
         voicePreparation = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
-            let result = await KokoroSpeech.render(messages, voice: voice, speed: speed)
+            let result = await KokoroSpeech.render(messages, voice: voice, speed: speed, at: directory, worker: worker)
             guard !Task.isCancelled, let self else { return }
             self.isPreparingVoice = false
             self.voicePreparationFailed = !result
@@ -391,10 +429,9 @@ class SkillManager: ObservableObject {
         let savedVolume = defaults.object(forKey: Self.voiceVolumeKey) as? Double ?? 1
         let volume = min(1, max(0, savedVolume))
         guard volume > 0 else { return }
-        let voice = selectedVoice
         let speed = voiceSpeed
-        if voice != .system, !speech.isSpeaking, renderedSpeech?.isPlaying != true,
-           let player = try? AVAudioPlayer(contentsOf: KokoroSpeech.clip(for: message, voice: voice, speed: speed)) {
+        if !speech.isSpeaking, renderedSpeech?.isPlaying != true,
+           let player = cachedVoicePlayer(for: message) {
             player.volume = Float(volume)
             if player.play() {
                 renderedSpeech = player
@@ -433,8 +470,8 @@ class SkillManager: ObservableObject {
 
     func previewVoiceAlert(_ message: String = SkillManager.voicePreview) {
         guard !message.isEmpty, !speech.isSpeaking, renderedSpeech?.isPlaying != true else { return }
-        if selectedVoice != .system, KokoroSpeech.isInstalled, message.count <= 300,
-           !FileManager.default.fileExists(atPath: KokoroSpeech.clip(for: message, voice: selectedVoice, speed: voiceSpeed).path) {
+        if selectedVoice != .system, voicePackInstalled, !isRemovingVoicePack, message.count <= 300,
+           cachedVoicePlayer(for: message) == nil {
             prepareVoiceAlerts(extra: message, playWhenReady: true)
             return
         }

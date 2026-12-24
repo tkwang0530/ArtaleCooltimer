@@ -75,6 +75,7 @@ struct SettingsView: View {
     @State private var showsCompactDetail = false
     @State private var dropTarget: UUID?
     @State private var showsNewSkill = false
+    @State private var confirmsVoicePackRemoval = false
 
     private enum SettingsPage: Hashable {
         case timers, sound, window, backup
@@ -806,6 +807,8 @@ struct SettingsView: View {
                     Text("安裝完成前仍可使用 macOS 內建女聲。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            } else if skillManager.isRemovingVoicePack {
+                ProgressView("正在移除語音包…").controlSize(.small)
             } else if !skillManager.voicePackInstalled {
                 VStack(alignment: .leading, spacing: 5) {
                     Button {
@@ -821,8 +824,12 @@ struct SettingsView: View {
                     } else if let failed = skillManager.voicePackInstallFailure {
                         Label("\(failed.title)未完成，請確認網路與磁碟空間後重試。", systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.secondary)
+                    } else if KokoroSpeech.hasCachedClips {
+                        Label("未安裝語音包，已合成音檔仍可用；未合成的文案使用 macOS 女聲。",
+                              systemImage: "info.circle")
+                            .font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("首次安裝需要網路及數 GB 磁碟空間。")
+                        Text("未安裝語音包，將使用 macOS 女聲。首次安裝建議預留至少 4 GB。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -836,6 +843,18 @@ struct SettingsView: View {
                     Label("Kokoro 語音包已就緒", systemImage: "checkmark.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            if skillManager.voicePackInstalled || skillManager.voicePackRemovalFailed {
+                Button(role: .destructive) {
+                    confirmsVoicePackRemoval = true
+                } label: {
+                    Label(skillManager.voicePackRemovalFailed ? "重試移除語音包" : "移除語音包", systemImage: "trash")
+                }
+                .disabled(skillManager.isRemovingVoicePack || skillManager.voicePackInstallStep != nil)
+            }
+            if skillManager.voicePackRemovalFailed {
+                Text("語音包未完全移除。已合成的音檔未受影響。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 7) {
                 Text("語速").font(.headline)
@@ -862,6 +881,12 @@ struct SettingsView: View {
                     value: $countdownSeconds, in: CountdownTone.range)
                 .accessibilityLabel("倒數音提示秒數")
                 .help("只在計時器的語音提示開啟時播放；0 秒關閉")
+        }
+        .alert("移除 Kokoro 語音包？", isPresented: $confirmsVoicePackRemoval) {
+            Button("取消", role: .cancel) {}
+            Button("移除語音包", role: .destructive) { skillManager.removeVoicePack() }
+        } message: {
+            Text("會移除模型和安裝檔，保留已合成的提醒音檔。改了文案、人聲或語速，如果沒有對應的音檔，會用 macOS 女聲播報。")
         }
     }
 
@@ -1322,19 +1347,24 @@ private struct VoiceAlertSettings: View {
 
             ForEach(seconds.indices, id: \.self) { index in
                 let preview = VoiceAlert(seconds: 0, message: messages[index]).resolvedMessage(name: skill.name)
-                HStack {
-                    TextField("提醒 \(index + 1) 的剩餘秒數", text: $seconds[index], prompt: Text("秒"))
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 70)
-                    TextField("提醒 \(index + 1) 的文案", text: $messages[index], prompt: Text(VoiceAlert.nameToken))
-                    Button {
-                        skillManager.previewVoiceAlert(preview)
-                    } label: {
-                        Image(systemName: "play.fill")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        TextField("提醒 \(index + 1) 的剩餘秒數", text: $seconds[index], prompt: Text("秒"))
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                        TextField("提醒 \(index + 1) 的文案", text: $messages[index], prompt: Text(VoiceAlert.nameToken))
+                        Button {
+                            skillManager.previewVoiceAlert(preview)
+                        } label: {
+                            Image(systemName: "play.fill")
+                        }
+                        .help("試聽")
+                        .accessibilityLabel("試聽第 \(index + 1) 組提醒")
+                        .disabled(preview.isEmpty || voiceVolume == 0)
                     }
-                    .help("試聽")
-                    .accessibilityLabel("試聽第 \(index + 1) 組提醒")
-                    .disabled(preview.isEmpty || voiceVolume == 0)
+                    if let status = skillManager.offlineVoiceStatus(for: preview) {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .textFieldStyle(.roundedBorder)
             }
