@@ -1,6 +1,6 @@
 # Artale Cooldown Timer for macOS
 
-一個專為 macOS 設計的簡單冷卻計時器，主要用於遊戲（如楓之谷）中的技能冷卻時間追蹤。此應用程式會監聽全域按鍵事件，並在觸發特定按鍵時自動開始倒數計時。
+macOS 多計時器工具，適合追蹤 Artale 技能冷卻，也可用於專注、簡報等日常倒數。支援置頂浮窗、可選的全域快捷鍵、語音提醒和 JSON 設定備份。目前只提供 macOS App，不提供網頁版或線上房間。
 
 本專案基於 [MingLin1995/Cooldown-Timer](https://github.com/MingLin1995/Cooldown-Timer) 修改而來。感謝原作者 MingLin1995 開源這個實用的小工具，讓後續可以針對 macOS 相容性與打包流程再做整理。
 
@@ -14,11 +14,11 @@
 
 #### 驗證下載檔
 
-新版本若附有 `SHA256SUMS.txt`，可把它和 DMG、ZIP 放在同一資料夾，執行 `shasum -a 256 -c SHA256SUMS.txt`。只下載一種格式時，也可用 `shasum -a 256 <檔名>` 比對對應的那一行。
+從 GitHub Releases 手動下載和安裝。v2.0.2 與 v2.0.3 為本機建置，附有 `SHA256SUMS.txt`，未附 GitHub Actions 建置來源證明。
 
-有建置來源證明的版本，可用 GitHub CLI 驗證：`gh attestation verify <檔名> -R tkwang0530/ArtaleCooltimer --signer-workflow tkwang0530/ArtaleCooltimer/.github/workflows/package-macos.yml`。此證明不等同 Apple 公證；App 維持前往 GitHub 手動下載與安裝。
+將 `SHA256SUMS.txt` 和 DMG、ZIP 放在同一資料夾，執行 `shasum -a 256 -c SHA256SUMS.txt`。只下載一種格式時，可用 `shasum -a 256 <檔名>` 比對對應的那一行。校驗值用來核對檔案，不等同發布者簽章或 Apple 公證。
 
-維護者：推送版本標籤會執行 **Package macOS release**，也可針對標籤手動重跑。取出 `macOS-release-files`，原樣附到對應 Release，勿重新打包替換。工作流程只建置並產生證明，不會自動發布。
+維護者：自動打包暫停，保留 **Package macOS release** 供日後手動執行。
 
 ### 更新紀錄
 
@@ -32,7 +32,7 @@
 - 手動鎖定、關閉全域快捷鍵或切離指定 App 時，會停止鍵盤監聽；既有倒數照常。設定頁可在不使用全域權限的情況下錄製快捷鍵。
 - 匯入 JSON 先驗證檔案大小、配置與計時器數量、內嵌圖示，再詢問是否覆蓋。
 - 設定頁標示「已停用」和試跑不可用的原因。新增或編輯快捷鍵時，若多個已啟用的計時器共用同一鍵，會列出一起觸發的項目。
-- 發行包提供 SHA-256 校驗檔和 GitHub Actions 建置來源證明。仍由使用者手動下載、安裝。
+- 發行包附 SHA-256 校驗檔，由使用者手動下載、安裝。
 
 #### v2.0.1
 
