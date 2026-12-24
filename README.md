@@ -8,7 +8,7 @@
 
 ### 下載
 
-[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v2.0.1 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v2.0.1/CooldownTimer-2.0.1-macOS-universal.zip)
+[下載最新版（GitHub Releases）](https://github.com/tkwang0530/ArtaleCooltimer/releases/latest) · [直接下載 v2.0.2 ZIP](https://github.com/tkwang0530/ArtaleCooltimer/releases/download/v2.0.2/CooldownTimer-2.0.2-macOS-universal.zip)
 
 此版本為 macOS universal app，同時支援 Apple Silicon 與 Intel Mac，最低需求為 macOS 13.0。
 
@@ -18,9 +18,16 @@
 
 有建置來源證明的版本，可用 GitHub CLI 驗證：`gh attestation verify <檔名> -R tkwang0530/ArtaleCooltimer --signer-workflow tkwang0530/ArtaleCooltimer/.github/workflows/package-macos.yml`。此證明不等同 Apple 公證；App 維持前往 GitHub 手動下載與安裝。
 
-維護者：以版本標籤手動執行 **Package macOS release**，取出 `macOS-release-files`，原樣附到對應 Release，勿重新打包替換。工作流程只建置並產生證明，不會自動發布。
+維護者：推送版本標籤會執行 **Package macOS release**，也可針對標籤手動重跑。取出 `macOS-release-files`，原樣附到對應 Release，勿重新打包替換。工作流程只建置並產生證明，不會自動發布。
 
 ### 更新紀錄
+
+#### v2.0.2
+
+- 手動鎖定、關閉全域快捷鍵或切離指定 App 時，會停止鍵盤監聽；既有倒數照常。設定頁可在不使用全域權限的情況下錄製快捷鍵。
+- 匯入 JSON 先驗證檔案大小、配置與計時器數量、內嵌圖示，再詢問是否覆蓋。
+- 設定頁標示「已停用」和試跑不可用的原因。新增或編輯快捷鍵時，若多個已啟用的計時器共用同一鍵，會列出一起觸發的項目。
+- 發行包提供 SHA-256 校驗檔和 GitHub Actions 建置來源證明。仍由使用者手動下載、安裝。
 
 #### v2.0.1
 
