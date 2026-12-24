@@ -2,10 +2,55 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum SettingsPageScale: Int, CaseIterable, Identifiable {
+    case standard = 100, comfortable = 115, large = 130, extraLarge = 145
+
+    static let storageKey = "settingsPageScale"
+    var id: Int { rawValue }
+    var factor: CGFloat { CGFloat(rawValue) / 100 }
+    var label: String {
+        switch self {
+        case .standard: "標準"
+        case .comfortable: "舒適"
+        case .large: "放大"
+        case .extraLarge: "特大"
+        }
+    }
+}
+
+private struct SettingsScaleLayout: Layout {
+    let factor: CGFloat
+
+    private func unscaled(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { $0 / factor },
+                         height: proposal.height.map { $0 / factor })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(unscaled(proposal))
+        return CGSize(width: size.width * factor, height: size.height * factor)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: unscaled(proposal))
+    }
+}
+
+private extension View {
+    func settingsPageScale(_ scale: SettingsPageScale) -> some View {
+        // Measure the scaled footprint so scroll views and compact layout use the visible bounds.
+        SettingsScaleLayout(factor: scale.factor) {
+            scaleEffect(scale.factor, anchor: .topLeading)
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var skillManager: SkillManager
     @EnvironmentObject private var updates: AppUpdates
     @Binding var uiScale: Double
+    @AppStorage(SettingsPageScale.storageKey) private var pageScale = SettingsPageScale.standard
     @AppStorage(SkillManager.voiceVolumeKey) private var voiceVolume = 1.0
     @AppStorage(SkillManager.countdownToneKey) private var countdownTone = CountdownTone.soft
     @AppStorage(SkillManager.countdownToneSecondsKey) private var countdownSeconds = CountdownTone.defaultSeconds
@@ -98,6 +143,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .settingsPageScale(pageScale)
         .frame(minWidth: 540, minHeight: 420)
         .onAppear { reconcileSelection() }
         .sheet(isPresented: $showsNewSkill, onDismiss: {
@@ -107,6 +153,7 @@ struct SettingsView: View {
                 skillManager.addSkill(skill)
                 selectSkill(skill.id)
             }
+            .settingsPageScale(pageScale)
         }
         .sheet(item: $profileEdit, onDismiss: {
             skillManager.isEditingVoiceAlerts = false
@@ -120,12 +167,14 @@ struct SettingsView: View {
                     skillManager.createProfile(name: name, copyCurrent: true)
                 }
             }
+            .settingsPageScale(pageScale)
         }
         .sheet(item: $voiceAlertSkill, onDismiss: {
             skillManager.isEditingVoiceAlerts = false
         }) { skill in
             VoiceAlertSettings(skill: skill)
                 .environmentObject(skillManager)
+                .settingsPageScale(pageScale)
         }
         .fileImporter(isPresented: $isChoosingIcon, allowedContentTypes: [.image]) { result in
             do {
@@ -774,8 +823,19 @@ struct SettingsView: View {
 
     private var windowControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("介面縮放：\(String(format: "%.1fx", uiScale))").font(.headline)
-            Slider(value: $uiScale, in: SettingsBackup.scaleRange, step: 0.1) { Text("介面縮放") }
+            VStack(alignment: .leading, spacing: 7) {
+                Text("設定頁大小").font(.headline)
+                ViewThatFits(in: .horizontal) {
+                    pageScalePicker
+                        .pickerStyle(.segmented)
+                        .fixedSize(horizontal: true, vertical: false)
+                    pageScalePicker
+                        .pickerStyle(.menu)
+                }
+            }
+            Divider()
+            Text("浮窗大小：\(String(format: "%.1fx", uiScale))").font(.headline)
+            Slider(value: $uiScale, in: SettingsBackup.scaleRange, step: 0.1) { Text("浮窗大小") }
                 .labelsHidden()
             Divider()
             HStack {
@@ -810,6 +870,15 @@ struct SettingsView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
             refreshRunningGames()
         }
+    }
+
+    private var pageScalePicker: some View {
+        Picker("設定頁大小", selection: $pageScale) {
+            ForEach(SettingsPageScale.allCases) { option in
+                Text("\(option.label) \(option.rawValue)%").tag(option)
+            }
+        }
+        .labelsHidden()
     }
 
     private var backupControls: some View {
