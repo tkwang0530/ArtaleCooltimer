@@ -123,6 +123,7 @@ class KeyMonitor: ObservableObject {
         if type == .flagsChanged {
             key = newlyPressedModifier(from: event.flags)
         } else {
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return }
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             key = keyCodeToString(keyCode: Int(keyCode))
         }

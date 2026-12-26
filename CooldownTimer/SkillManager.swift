@@ -50,7 +50,9 @@ class SkillManager: ObservableObject {
     @Published var isInputLocked = false
     var needsStarterChoice: Bool { profiles.isEmpty }
     var isEditingVoiceAlerts = false
-    private var timers: [UUID: Timer] = [:]
+    private var countdownTicker: Timer?
+    private var deadlines: [UUID: TimeInterval] = [:]
+    private let now: () -> TimeInterval
     private let defaults: UserDefaults
     private let resourceBundle: Bundle
     private let voicePackDirectory: URL
@@ -76,8 +78,10 @@ class SkillManager: ObservableObject {
     }()
     
     init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil,
-         legacyBackupURL: URL? = nil, voicePackDirectory: URL? = nil) {
+         legacyBackupURL: URL? = nil, voicePackDirectory: URL? = nil,
+         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.defaults = defaults
+        self.now = now
         self.resourceBundle = resourceBundle
         self.backupURL = backupURL
         self.legacyBackupURL = legacyBackupURL
@@ -262,14 +266,33 @@ class SkillManager: ObservableObject {
     private func startCountdown(at index: Int) {
         guard skills[index].isEnabled else { return }
         let id = skills[index].id
-        timers[id]?.invalidate()
+        stopCountdown(id: id)
+        deadlines[id] = now() + skills[index].cooldown
         skills[index].isAwaitingShortcut = false
         skills[index].isActive = true
         skills[index].remainingTime = skills[index].cooldown
         announceCycleStart(for: skills[index])
-        timers[id] = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.updateSkillTimer(id: id)
+        guard countdownTicker == nil else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            self.updateCountdowns()
         }
+        countdownTicker = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopCountdown(id: UUID) {
+        deadlines.removeValue(forKey: id)
+        stopTickerIfIdle()
+    }
+
+    private func stopTickerIfIdle() {
+        guard deadlines.isEmpty else { return }
+        countdownTicker?.invalidate()
+        countdownTicker = nil
     }
 
     func setTimerEnabled(_ enabled: Bool, id: UUID) {
@@ -277,7 +300,7 @@ class SkillManager: ObservableObject {
         var skill = skills[index]
         skill.isEnabled = enabled
         if !enabled {
-            timers.removeValue(forKey: id)?.invalidate()
+            stopCountdown(id: id)
             skill.isActive = false
             skill.remainingTime = 0
             skill.isAwaitingShortcut = false
@@ -286,34 +309,50 @@ class SkillManager: ObservableObject {
         saveSkills()
     }
     
-    private func updateSkillTimer(id: UUID) {
-        guard let index = skills.firstIndex(where: { $0.id == id }) else {
-            return
+    private func updateCountdowns() {
+        let time = now()
+        var updated = skills
+        var alerts: [(Skill, Double?)] = []
+        var changed = false
+        for index in updated.indices {
+            let id = updated[index].id
+            guard let deadline = deadlines[id] else { continue }
+            var skill = updated[index]
+            let previous = skill.remainingTime
+            let remaining = max(0, deadline - time)
+            guard remaining != previous || remaining == 0 else { continue }
+            skill.remainingTime = remaining
+            if remaining == 0, skill.repeatsWhenFinished, skill.cooldown > 0 {
+                let overdue = time - deadline
+                // Keep the original cadence rather than starting a new cycle at the late callback.
+                let next = skill.cooldown - overdue.truncatingRemainder(dividingBy: skill.cooldown)
+                deadlines[id] = time + next
+                if overdue <= 1 { alerts.append((skill, min(previous, 1))) }
+                skill.remainingTime = next
+                alerts.append((skill, next == skill.cooldown ? nil : min(next + 1, skill.cooldown + 0.00001)))
+            } else {
+                alerts.append((skill, min(previous, remaining + 1)))
+                if remaining == 0 {
+                    skill.isActive = false
+                    skill.isAwaitingShortcut = skill.expirationReminderEnabled
+                    deadlines.removeValue(forKey: id)
+                }
+            }
+            updated[index] = skill
+            changed = true
         }
-        
-        let previous = skills[index].remainingTime
-        let next = previous - 0.1
-        skills[index].remainingTime = next <= 0.000001 ? 0 : next
-        let skill = skills[index]
+        if changed { skills = updated }
+        stopTickerIfIdle()
+        for (skill, previous) in alerts where skill.voiceAlertsEnabled {
+            announceCountdownProgress(for: skill, previous: previous)
+        }
+    }
 
+    private func announceCountdownProgress(for skill: Skill, previous: Double?) {
         for message in Self.voiceMessages(for: skill, previous: previous) {
             speak(message)
         }
         playCountdownTone(for: skill, previous: previous)
-        
-        if skill.remainingTime == 0 {
-            if skill.repeatsWhenFinished && skill.cooldown > 0 {
-                skills[index].remainingTime = skill.cooldown
-                announceCycleStart(for: skills[index])
-                return
-            }
-            
-            skills[index].isActive = false
-            skills[index].remainingTime = 0
-            skills[index].isAwaitingShortcut = skill.expirationReminderEnabled
-            timers[id]?.invalidate()
-            timers.removeValue(forKey: id)
-        }
     }
 
     static func voiceMessages(for skill: Skill, previous: Double? = nil) -> [String] {
@@ -499,8 +538,7 @@ class SkillManager: ObservableObject {
     
     func removeSkill(at index: Int) {
         let skill = skills[index]
-        timers[skill.id]?.invalidate()
-        timers.removeValue(forKey: skill.id)
+        stopCountdown(id: skill.id)
         skills.remove(at: index)
         saveSkills()
     }
@@ -508,10 +546,8 @@ class SkillManager: ObservableObject {
     func resetAllCooldowns() {
         speech.stopSpeaking(at: .immediate)
         tonePlayers.values.forEach { $0.stop() }
-        for timer in timers.values {
-            timer.invalidate()
-        }
-        timers.removeAll()
+        deadlines.removeAll()
+        stopTickerIfIdle()
         
         for index in skills.indices {
             skills[index].isActive = false
