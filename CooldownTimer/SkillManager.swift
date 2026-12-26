@@ -49,7 +49,7 @@ class SkillManager: ObservableObject {
     @Published private(set) var activeProfileID: UUID?
     @Published var isInputLocked = false
     var needsStarterChoice: Bool { profiles.isEmpty }
-    var isEditingVoiceAlerts = false
+    @Published var isEditingVoiceAlerts = false
     private var countdownTicker: Timer?
     private var deadlines: [UUID: TimeInterval] = [:]
     private let now: () -> TimeInterval
@@ -79,7 +79,7 @@ class SkillManager: ObservableObject {
     
     init(defaults: UserDefaults = .standard, resourceBundle: Bundle = .main, backupURL: URL? = nil,
          legacyBackupURL: URL? = nil, voicePackDirectory: URL? = nil,
-         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+         now: @escaping () -> TimeInterval = { TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }) {
         self.defaults = defaults
         self.now = now
         self.resourceBundle = resourceBundle
@@ -232,15 +232,20 @@ class SkillManager: ObservableObject {
         !foregroundOnly || (!gameBundle.isEmpty && gameBundle == foregroundBundle)
     }
 
-    func triggerSkill(withKey key: String, foregroundBundle: String? = nil) {
+    func triggerSkill(withKey key: String, foregroundBundle: String? = nil, pressedAt: TimeInterval? = nil) {
         guard !isInputLocked, !isEditingVoiceAlerts,
               Self.allowsShortcut(foregroundOnly: defaults.bool(forKey: Self.foregroundOnlyKey),
                                   gameBundle: defaults.string(forKey: Self.gameBundleKey) ?? "",
                                   foregroundBundle: foregroundBundle) else { return }
         
-        for index in shortcutTargetIndices(for: key) {
-            startCountdown(at: index)
+        let targets = shortcutTargetIndices(for: key)
+        guard !targets.isEmpty else { return }
+        let receivedAt = now()
+        let startedAt = min(pressedAt ?? receivedAt, receivedAt)
+        for index in targets {
+            startCountdown(at: index, startedAt: startedAt, announceStart: receivedAt - startedAt <= 1)
         }
+        if receivedAt - startedAt >= 0.1 { updateCountdowns() }
     }
 
     func shortcutTargets(for key: String) -> [Skill] {
@@ -263,15 +268,14 @@ class SkillManager: ObservableObject {
         startCountdown(at: index)
     }
 
-    private func startCountdown(at index: Int) {
+    private func startCountdown(at index: Int, startedAt: TimeInterval? = nil, announceStart: Bool = true) {
         guard skills[index].isEnabled else { return }
         let id = skills[index].id
-        stopCountdown(id: id)
-        deadlines[id] = now() + skills[index].cooldown
+        deadlines[id] = (startedAt ?? now()) + skills[index].cooldown
         skills[index].isAwaitingShortcut = false
         skills[index].isActive = true
         skills[index].remainingTime = skills[index].cooldown
-        announceCycleStart(for: skills[index])
+        if announceStart { announceCycleStart(for: skills[index]) }
         guard countdownTicker == nil else { return }
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
             guard let self else {

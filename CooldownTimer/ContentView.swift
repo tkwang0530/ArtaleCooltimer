@@ -65,6 +65,11 @@ struct ContentView: View {
                         foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier),
                     busy: manager.isEditingVoiceAlerts, hasShortcuts: manager.skills.contains { $0.isEnabled && !$0.key.isEmpty })
             }
+            keyMonitor.onGlobalShortcut = { [weak manager = skillManager] key, pressedAt in
+                manager?.triggerSkill(withKey: key,
+                                      foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                      pressedAt: pressedAt)
+            }
             syncKeyboard()
             updateWindowSize()
         }
@@ -72,13 +77,9 @@ struct ContentView: View {
             isTimerWindowVisible = false
             keyMonitor.stopMonitoring()
             keyMonitor.acceptsGlobalEvent = nil
+            keyMonitor.onGlobalShortcut = nil
         }
         .onChange(of: shouldListen) { _ in syncKeyboard() }
-        .onChange(of: keyMonitor.lastKeyEvent) { newKeyEvent in
-            guard keyMonitor.acceptsGlobalEvent?() == true else { return }
-            skillManager.triggerSkill(withKey: newKeyEvent.key,
-                                      foregroundBundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { notification in
             foregroundBundle = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
         }

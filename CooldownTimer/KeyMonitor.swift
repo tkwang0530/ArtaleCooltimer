@@ -10,6 +10,7 @@ class KeyMonitor: ObservableObject {
     private var localMonitor: Any?
     private var generation = 0
     var acceptsGlobalEvent: (() -> Bool)?
+    var onGlobalShortcut: ((String, TimeInterval) -> Void)?
 
     struct KeyEvent: Equatable {
         let key: String
@@ -130,7 +131,21 @@ class KeyMonitor: ObservableObject {
 
         guard let key else { return }
 
-        publish(key)
+        enqueueGlobalShortcut(key, timestamp: event.timestamp)
+    }
+
+    func enqueueGlobalShortcut(_ key: String, timestamp: CGEventTimestamp) {
+        let generation = self.generation
+        // Each event is delivered separately, independent of SwiftUI redraws.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == generation, self.acceptsGlobalEvent?() == true else { return }
+            let pressedAt = timestamp == 0 ? Self.uptime : TimeInterval(timestamp) / 1_000_000_000
+            self.onGlobalShortcut?(key, pressedAt)
+        }
+    }
+
+    private static var uptime: TimeInterval {
+        TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
     }
 
     private func publish(_ key: String) {
@@ -161,7 +176,10 @@ class KeyMonitor: ObservableObject {
     }
     
     func keyCodeToString(keyCode: Int) -> String? {
-        let keyMap: [Int: String] = [
+        Self.keyMap[keyCode]
+    }
+
+    private static let keyMap: [Int: String] = [
             kVK_ANSI_Q: "Q", kVK_ANSI_W: "W", kVK_ANSI_E: "E", kVK_ANSI_R: "R",
             kVK_ANSI_T: "T", kVK_ANSI_Y: "Y", kVK_ANSI_U: "U", kVK_ANSI_I: "I",
             kVK_ANSI_O: "O", kVK_ANSI_P: "P",
@@ -186,9 +204,7 @@ class KeyMonitor: ObservableObject {
             96: "F5", 97: "F6", 98: "F7", 100: "F8",
             101: "F9", 109: "F10", 103: "F11", 111: "F12",
             114: "Help", 115: "Home", 116: "PgUp", 117: "Del", 119: "End", 121: "PgDn"
-        ]
-        return keyMap[keyCode]
-    }
+    ]
     
     func stopMonitoring(updateState shouldUpdateState: Bool = true) {
         generation += 1
